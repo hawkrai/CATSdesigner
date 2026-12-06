@@ -39,13 +39,10 @@ namespace Application.Infrastructure.DPManagement
                 return new List<Correlation>();
             }
 
-            var currentYear = _currentAcademicYearEndDate.Year.ToString();
-
             return Context.DiplomProjects
                 .Include(x => x.AssignedDiplomProjects.Select(adp => adp.Student.Group))
                 .Where(x => x.AssignedDiplomProjects.Any(adp =>
-                    adp.Student.Group.SecretaryId == secretaryId &&
-                    adp.Student.Group.GraduationYear == currentYear))
+                    adp.Student.Group.SecretaryId == secretaryId))
                 .Select(x => new Correlation
                 {
                     Id = x.DiplomProjectId,
@@ -137,14 +134,11 @@ namespace Application.Infrastructure.DPManagement
                 throw new ApplicationException("userId cant be null!");
             }
 
-            var currentYear = _currentAcademicYearEndDate.Year.ToString();
-
             return Context.DiplomProjects.AsNoTracking()
                 .Include(x => x.Lecturer)
                 .Include(x => x.AssignedDiplomProjects.Select(asp => asp.Student.Group))
                 .Where(x => x.AssignedDiplomProjects.Any())
-                .Where(x => x.AssignedDiplomProjects.FirstOrDefault().Student.Group.GraduationYear == currentYear
-                && x.AssignedDiplomProjects.FirstOrDefault().Student.Group.SecretaryId == id)
+                .Where(x => x.AssignedDiplomProjects.Any(adp => adp.Student.Group.SecretaryId == id))
                 .Select(x => x.Lecturer).Distinct().ToList()
                 .Select(x => new Correlation
                  {

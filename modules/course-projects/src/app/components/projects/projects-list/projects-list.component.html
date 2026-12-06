@@ -5,6 +5,15 @@
       matSort
       (matSortChange)="sortData($event)"
     >
+      <colgroup>
+        <col style="width: 4%" />
+        <col />
+        <col style="width: 18%" />
+        <col style="width: 9%" />
+        <col style="width: 10%" />
+        <col style="width: 18%" />
+        <col style="width: 176px" />
+      </colgroup>
       <thead>
         <tr class="mdc-data-table__header-row">
           <th
@@ -114,6 +123,7 @@
             </button>
           </td>
           <td class="mdc-data-table__cell" *ngIf="courseUser.IsLecturer">
+            <div class="project-actions">
             <button
               mat-icon-button
               color="primary"
@@ -180,6 +190,7 @@
             >
               <mat-icon>done</mat-icon>
             </button>
+            </div>
           </td>
         </tr>
       </tbody>

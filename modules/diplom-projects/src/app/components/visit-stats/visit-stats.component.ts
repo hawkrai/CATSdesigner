@@ -1,7 +1,8 @@
-import { Component, Input, OnInit } from '@angular/core'
+import { takeUntil } from 'rxjs/operators'
+import { Component, Input, OnInit, OnDestroy } from '@angular/core'
 import { VisitStats } from '../../models/visit-stats.model'
 import { VisitStatsService } from '../../services/visit-stats.service'
-import { Subscription } from 'rxjs'
+import { interval, Subject, Subscription } from 'rxjs'
 import { Consultation } from '../../models/consultation.model'
 import { ConsultationMark } from '../../models/consultation-mark.model'
 import { DiplomUser } from '../../models/diplom-user.model'
@@ -20,8 +21,17 @@ import { GroupService } from 'src/app/services/group.service'
   templateUrl: './visit-stats.component.html',
   styleUrls: ['./visit-stats.component.less'],
 })
-export class VisitStatsComponent implements OnInit {
+export class VisitStatsComponent implements OnInit, OnDestroy {
   @Input() diplomUser: DiplomUser
+
+  private readonly POLLING_INTERVAL = 5000
+  private dialogOpen = false
+  private pauseUntil = 0
+  private pollingSubscription: Subscription
+  private readonly destroy$ = new Subject<void>()
+  private destroyed = false
+  private refreshVersion = 0
+
 
   private COUNT = 1000
   private PAGE = 1
@@ -68,7 +78,24 @@ export class VisitStatsComponent implements OnInit {
     public translatePipe: TranslatePipe
   ) {}
 
+  private startPolling() {
+    if (this.pollingSubscription) return
+    this.pollingSubscription = interval(this.POLLING_INTERVAL)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        if (this.dialogOpen || this.dialog.openDialogs.length > 0 || Date.now() < this.pauseUntil) return
+        this.retrieveVisitStats(true)
+      })
+  }
+
+  ngOnDestroy() {
+    this.destroyed = true
+    this.destroy$.next()
+    this.destroy$.complete()
+  }
+
   ngOnInit() {
+    this.startPolling()
     const toggleValue: string = localStorage.getItem('toggle')
 
     if (
@@ -101,22 +128,25 @@ export class VisitStatsComponent implements OnInit {
     return this.diplomUser
   }
 
-  retrieveVisitStats() {
+  retrieveVisitStats(silent = false) {
+  const version = ++this.refreshVersion
   if (this.diplomUser.IsSecretary && !this.isLecturer) {
-    this.visitStatsList = null
+    if (!silent) this.visitStatsList = null
 
     this.visitStatsService
       .getLecturerDiplomGroups({
         entity: 'LecturerForSecretary',
         id: this.diplomUser.UserId,
       })
-      .subscribe((res) => {
+      .pipe(takeUntil(this.destroy$)).subscribe((res) => {
+        if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
+        if (version !== this.refreshVersion) return
         this.lecturers = res.sort((a: any, b: any) =>
           a.Name < b.Name ? -1 : 1
         )
 
         if (this.groups.length === 0) {
-          const groupRequests = this.lecturers.map((lecturer: any) =>
+          const groupRequests = [{ Id: this.diplomUser.UserId }].map((lecturer: any) =>
             this.visitStatsService
               .getVisitStats({
                 count: this.COUNT,
@@ -128,10 +158,12 @@ export class VisitStatsComponent implements OnInit {
                   lecturer.Id +
                   '","groupId":"0","searchString":""}',
               })
-              .toPromise()
+              .pipe(takeUntil(this.destroy$)).toPromise()
           )
 
           Promise.all(groupRequests).then((allResults: any[]) => {
+        if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
+            if (version !== this.refreshVersion) return
             const seen = new Set<number>()
             const allGroups: { id: number; name: string }[] = []
 
@@ -152,14 +184,14 @@ export class VisitStatsComponent implements OnInit {
               this.selectedGroup = this.groups[0]
             }
 
-            this.loadStudentsForAllLecturers()
-          })
+            this.loadStudentsForAllLecturers(silent, version)
+          }).catch(() => {})
         } else {
           this.loadStudentsForAllLecturers()
         }
       })
   } else {
-    this.visitStatsList = null
+    if (!silent) this.visitStatsList = null
     this.visitStatsSubscription = this.visitStatsService
       .getVisitStats({
         count: this.COUNT,
@@ -171,7 +203,9 @@ export class VisitStatsComponent implements OnInit {
           this.searchString +
           '"}',
       })
-      .subscribe((res) => {
+      .pipe(takeUntil(this.destroy$)).subscribe((res) => {
+        if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
+        if (version !== this.refreshVersion) return
         this.visitStatsList = this.assignResults(
           res.Students.Items,
           res.DiplomProjectConsultationDates
@@ -182,9 +216,12 @@ export class VisitStatsComponent implements OnInit {
   }
 }
 
-  private loadStudentsForAllLecturers() {
+  private loadStudentsForAllLecturers(silent = false, version = this.refreshVersion) {
   const groupId = this.selectedGroup ? this.selectedGroup.id : 0
-  const requests = this.lecturers.map((lecturer: any) =>
+  const lecturers: { Id: string }[] = this.lecturers.length > 0
+    ? this.lecturers
+    : [{ Id: this.diplomUser.UserId }]
+  const requests = lecturers.map((lecturer: any) =>
     this.visitStatsService
       .getVisitStats({
         count: this.COUNT,
@@ -200,10 +237,12 @@ export class VisitStatsComponent implements OnInit {
           this.searchString +
           '"}',
       })
-      .toPromise()
+      .pipe(takeUntil(this.destroy$)).toPromise()
   )
 
   Promise.all(requests).then((results: any[]) => {
+        if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
+    if (version !== this.refreshVersion) return
     const studentMap = new Map<any, VisitStats>()
     let allConsultations: Consultation[] = []
     const consultationIds = new Set<number>()
@@ -231,7 +270,7 @@ export class VisitStatsComponent implements OnInit {
     this.consultations = allConsultations
     this.visitStatsList = this.assignResults(allStudents, allConsultations)
     this.filteredVisitStatsList = this.visitStatsList
-  })
+  }).catch(() => {})
 }
 
   compareGroups(
@@ -330,7 +369,9 @@ export class VisitStatsComponent implements OnInit {
       },
     })
 
-    dialogRef.afterClosed().subscribe((result) => {
+    dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (result) {
         this.processDialogResult(result, false)
       }
@@ -351,7 +392,7 @@ export class VisitStatsComponent implements OnInit {
               visit.comment,
               visit.showForStudent
             )
-            .subscribe(() => this.processDialogResult(result, hasChanges))
+            .pipe(takeUntil(this.destroy$)).subscribe(() => this.processDialogResult(result, hasChanges))
         } else {
           this.processDialogResult(result, hasChanges)
         }
@@ -370,13 +411,13 @@ export class VisitStatsComponent implements OnInit {
               visit.comment,
               visit.showForStudent
             )
-            .subscribe(() => this.processDialogResult(result, hasChanges))
+            .pipe(takeUntil(this.destroy$)).subscribe(() => this.processDialogResult(result, hasChanges))
         } else {
           this.processDialogResult(result, hasChanges)
         }
       }
     } else if (hasChanges) {
-      this.ngOnInit()
+      this.retrieveVisitStats()
       this.addFlashMessage(
         this.translatePipe.transform(
           'text.diplomProject.attendanceAlert',
@@ -397,7 +438,9 @@ export class VisitStatsComponent implements OnInit {
     },
   })
 
-  dialogRef.afterClosed().subscribe((result) => {
+  dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
     this.retrieveVisitStats()
     if (result && result.isClose) {
       this.preSavedData = result
@@ -426,10 +469,12 @@ export class VisitStatsComponent implements OnInit {
       },
     })
 
-    dialogRef.afterClosed().subscribe((result) => {
+    dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (result != null && result) {
-        this.visitStatsService.deleteDate(consultation.Id).subscribe(() => {
-          this.ngOnInit()
+        this.visitStatsService.deleteDate(consultation.Id).pipe(takeUntil(this.destroy$)).subscribe(() => {
+          this.retrieveVisitStats()
           this.addFlashMessage(
             this.translatePipe.transform(
               'text.editor.edit.dateRemoveAlert',

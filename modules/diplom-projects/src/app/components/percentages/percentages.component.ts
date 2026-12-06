@@ -1,4 +1,6 @@
-import { Component, Input, OnInit } from '@angular/core'
+import { takeUntil } from 'rxjs/operators'
+import { interval, Subject, Subscription } from 'rxjs'
+import { Component, Input, OnInit, OnDestroy } from '@angular/core'
 import { Percentage } from '../../models/percentage.model'
 import { PercentagesService } from '../../services/percentages.service'
 import { DiplomUser } from '../../models/diplom-user.model'
@@ -14,8 +16,16 @@ import { GroupService } from 'src/app/services/group.service'
   templateUrl: './percentages.component.html',
   styleUrls: ['./percentages.component.less'],
 })
-export class PercentagesComponent implements OnInit {
+export class PercentagesComponent implements OnInit, OnDestroy {
   @Input() diplomUser: DiplomUser
+
+  private readonly POLLING_INTERVAL = 5000
+  private dialogOpen = false
+  private pauseUntil = 0
+  private pollingSubscription: Subscription
+  private readonly destroy$ = new Subject<void>()
+  private destroyed = false
+
 
   public isLecturer = false
   public selectedGroupId: number = null
@@ -53,7 +63,24 @@ export class PercentagesComponent implements OnInit {
     public translatePipe: TranslatePipe
   ) {}
 
+  private startPolling() {
+    if (this.pollingSubscription) return
+    this.pollingSubscription = interval(this.POLLING_INTERVAL)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        if (this.dialogOpen || this.dialog.openDialogs.length > 0 || Date.now() < this.pauseUntil) return
+        this.retrievePercentages(true)
+      })
+  }
+
+  ngOnDestroy() {
+    this.destroyed = true
+    this.destroy$.next()
+    this.destroy$.complete()
+  }
+
   ngOnInit() {
+    this.startPolling()
     const toggleValue: string = localStorage.getItem('toggle')
     if (
       toggleValue &&
@@ -85,7 +112,7 @@ export class PercentagesComponent implements OnInit {
   loadGroups() {
     this.groupService
       .getGroupsByUser(String(this.diplomUser.UserId))
-      .subscribe((res: any) => {
+      .pipe(takeUntil(this.destroy$)).subscribe((res: any) => {
         const list = res.Groups || []
 
         const allGroups: { id: number; name: string }[] = list
@@ -106,13 +133,14 @@ export class PercentagesComponent implements OnInit {
       })
   }
 
-retrievePercentages() {
+retrievePercentages(silent = false) {
   const params: any = {
     count: this.COUNT,
     page: this.PAGE,
   }
 
-  this.percentagesService.getPercentages(params).subscribe((res) => {
+  this.percentagesService.getPercentages(params).pipe(takeUntil(this.destroy$)).subscribe((res) => {
+        if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
     if (this.isLecturer) {
       if (this.selectedGroupId) {
         this.percentages = res.Items.filter(
@@ -189,7 +217,9 @@ retrievePercentages() {
       },
     })
 
-    dialogRef.afterClosed().subscribe((result) => {
+    dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (result != null) {
         const date = new Date(result.date)
         date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
@@ -201,9 +231,9 @@ retrievePercentages() {
             result.percentage,
             result.selectedGroupsIds
           )
-          .subscribe(
+          .pipe(takeUntil(this.destroy$)).subscribe(
             () => {
-              this.ngOnInit()
+              this.retrievePercentages()
               this.addFlashMessage(
                 this.translatePipe.transform(
                   'text.diplomProject.chartSave',
@@ -241,7 +271,9 @@ retrievePercentages() {
     },
   })
 
-  dialogRef.afterClosed().subscribe((result) => {
+  dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
     if (result != null && result.name != null) {
       result.name = result.name.replace('\n', '')
       var checkTheme = this.percentages.find((i) => i.Name === result.name)
@@ -262,8 +294,8 @@ retrievePercentages() {
             result.percentage,
             result.selectedGroupsIds,
           )
-          .subscribe(() => {
-            this.ngOnInit()
+          .pipe(takeUntil(this.destroy$)).subscribe(() => {
+            this.retrievePercentages()
             this.addFlashMessage(
               this.translatePipe.transform(
                 'text.diplomProject.editStageAlert',
@@ -304,10 +336,12 @@ retrievePercentages() {
       },
     })
 
-    dialogRef.afterClosed().subscribe((result) => {
+    dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (result != null && result) {
-        this.percentagesService.deleteStage(Number(id)).subscribe(() => {
-          this.ngOnInit()
+        this.percentagesService.deleteStage(Number(id)).pipe(takeUntil(this.destroy$)).subscribe(() => {
+          this.retrievePercentages()
           this.addFlashMessage(
             this.translatePipe.transform(
               'text.diplomProject.removeAlert',

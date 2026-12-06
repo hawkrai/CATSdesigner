@@ -20,15 +20,25 @@ export class CatsEffects {
       this.actions$.pipe(
         ofType(catsActions.sendMessage),
         tap(({ message }) => {
-          const parsedValue = JSON.parse(message.Value)
-          const translationKey =
-            translationKeyMapping[parsedValue.text as KnownMessage]
-          if (translationKey) {
-            parsedValue.text = this.translatePipe.transform(
-              translationKey,
-              parsedValue.text
-            )
-            message.Value = JSON.stringify(parsedValue)
+          if (message.Type === 'Toast') {
+            let parsedValue: { text: string; type: string }
+            try {
+              parsedValue = JSON.parse(message.Value)
+            } catch {
+              return
+            }
+            if (!parsedValue || typeof parsedValue.text !== 'string') {
+              return
+            }
+            const translationKey =
+              translationKeyMapping[parsedValue.text as KnownMessage]
+            if (translationKey) {
+              parsedValue.text = this.translatePipe.transform(
+                translationKey,
+                parsedValue.text
+              )
+              message = { ...message, Value: JSON.stringify(parsedValue) }
+            }
           }
           this.catsMessageService.sendMessage(message)
         })
