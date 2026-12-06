@@ -1,52 +1,79 @@
-﻿using JWT.Algorithms;
-using JWT.Builder;
+using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.Security.Claims;
 using System.Web;
+using JWT.Algorithms;
+using JWT.Builder;
 using WebMatrix.WebData;
 
 namespace Application.Core.Helpers
 {
     public static class UserContext
     {
-        public static string Name { get; set; }
+        public static string Name
+        {
+            get { EnsureRequestIdentity(); return HttpContext.Current?.Items["UserContext.Name"] as string; }
+            set => HttpContext.Current.Items["UserContext.Name"] = value;
+        }
 
-        public static string Id { get; set; }
+        public static string Id
+        {
+            get { EnsureRequestIdentity(); return HttpContext.Current?.Items["UserContext.Id"] as string; }
+            set => HttpContext.Current.Items["UserContext.Id"] = value;
+        }
 
-        public static string Role { get; set; }
+        public static string Role
+        {
+            get { EnsureRequestIdentity(); return HttpContext.Current?.Items["UserContext.Role"] as string; }
+            set => HttpContext.Current.Items["UserContext.Role"] = value;
+        }
 
-        public static int CurrentUserId => WebSecurity.CurrentUserId <= 0 ? int.Parse(Id) : WebSecurity.CurrentUserId;
+        public static int CurrentUserId
+        {
+            get
+            {
+                if (int.TryParse(Id, out var userId) && userId > 0) return userId;
+                var formsUserId = WebSecurity.CurrentUserId;
+                if (formsUserId > 0) return formsUserId;
+                throw new HttpException(401, "Authentication is required.");
+            }
+        }
 
         public static string CurrentUserName =>
             string.IsNullOrEmpty(WebSecurity.CurrentUserName) ? Name : WebSecurity.CurrentUserName;
 
-        static int UserId()
+        private static void EnsureRequestIdentity()
         {
-            var authCookie = HttpContext.Current.Request.Cookies["Authorization"];
-
-            var autHeader = HttpContext.Current.Request.Headers["Authorization"];
-            if (authCookie != null || autHeader != null)
+            var context = HttpContext.Current;
+            if (context == null || context.Items["UserContext.Id"] != null) return;
+            var token = context.Request.Cookies["Authorization"]?.Value;
+            if (string.IsNullOrWhiteSpace(token))
             {
-                var token = authCookie != null ? authCookie.Value : autHeader.Replace("Bearer", "");
-                try
-                {
-                    var tokenSecret = ConfigurationManager.AppSettings["jwt:secret"];
-                    var json = new JwtBuilder()
-                        .WithSecret(tokenSecret)
-                        .WithAlgorithm(new HMACSHA256Algorithm())
-                        .MustVerifySignature()
-                        .Decode<IDictionary<string, string>>(token);
-
-                    return int.TryParse(json["id"], out var id) ? id : WebSecurity.CurrentUserId <= 0 ? int.Parse(Id) : WebSecurity.CurrentUserId; ;
-                }
-                catch
-                {
-                    return WebSecurity.CurrentUserId <= 0 ? int.Parse(Id) : WebSecurity.CurrentUserId;
-                }
+                token = context.Request.Headers["Authorization"];
+                if (token != null && token.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                    token = token.Substring(7);
             }
-            return WebSecurity.CurrentUserId <= 0 ? int.Parse(Id) : WebSecurity.CurrentUserId; ;
+            if (string.IsNullOrWhiteSpace(token)) return;
+            try
+            {
+                var json = new JwtBuilder()
+                    .WithSecret(ConfigurationManager.AppSettings["jwt:secret"])
+                    .WithAlgorithm(new HMACSHA256Algorithm())
+                    .MustVerifySignature()
+                    .Decode<IDictionary<string, string>>(token.Trim());
+                if (!json.TryGetValue("id", out var id) || !int.TryParse(id, out var userId) || userId <= 0)
+                    throw new HttpException(401, "Invalid user identity.");
+                json.TryGetValue(ClaimsIdentity.DefaultNameClaimType, out var name);
+                json.TryGetValue(ClaimsIdentity.DefaultRoleClaimType, out var role);
+                Name = name;
+                Role = role;
+                Id = id;
+            }
+            catch (Exception ex)
+            {
+                throw new HttpException(401, "Invalid or expired authentication token.", ex);
+            }
         }
-
     }
 }

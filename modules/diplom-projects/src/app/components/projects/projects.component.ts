@@ -1,5 +1,7 @@
-import { Component, Input, OnInit } from '@angular/core'
-import { Subscription } from 'rxjs'
+import { takeUntil } from 'rxjs/operators'
+import { Component, Input, OnInit, OnDestroy } from '@angular/core'
+import { forkJoin, interval, Subject, Subscription } from 'rxjs'
+import { DiplomUserService } from '../../services/diplom-user.service'
 import { DiplomUser } from '../../models/diplom-user.model'
 import {
   MatDialog,
@@ -23,8 +25,16 @@ import { LanguageService } from 'src/app/services/language.service'
   templateUrl: './projects.component.html',
   styleUrls: ['./projects.component.less'],
 })
-export class ProjectsComponent implements OnInit {
+export class ProjectsComponent implements OnInit, OnDestroy {
   @Input() diplomUser: DiplomUser
+
+  private readonly POLLING_INTERVAL = 5000
+  private dialogOpen = false
+  private pauseUntil = 0
+  private pollingSubscription: Subscription
+  private readonly destroy$ = new Subject<void>()
+  private destroyed = false
+
 
   private COUNT = 1000000
   private PAGE = 1
@@ -67,10 +77,28 @@ export class ProjectsComponent implements OnInit {
     private dialog: MatDialog,
     private toastr: ToastrService,
     public translatePipe: TranslatePipe,
-    private languageService: LanguageService
+    private languageService: LanguageService,
+    private diplomUserService: DiplomUserService
   ) {}
 
+  private startPolling() {
+    if (this.pollingSubscription) return
+    this.pollingSubscription = interval(this.POLLING_INTERVAL)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        if (this.dialogOpen || this.dialog.openDialogs.length > 0 || Date.now() < this.pauseUntil) return
+        this.retrieveProjects(true)
+      })
+  }
+
+  ngOnDestroy() {
+    this.destroyed = true
+    this.destroy$.next()
+    this.destroy$.complete()
+  }
+
   ngOnInit() {
+    this.startPolling()
     if (
       this.diplomUser.IsSecretary &&
       !this.diplomUser.IsLecturerHasGraduateStudents
@@ -89,7 +117,7 @@ export class ProjectsComponent implements OnInit {
     }
     this.groupService
       .getGroupsByUser(this.diplomUser.UserId)
-      .subscribe((res) => {
+      .pipe(takeUntil(this.destroy$)).subscribe((res) => {
         this.groups = res.Groups
       })
     this.theme = this.isLecturer ? this.themes[0] : this.themes[1]
@@ -110,7 +138,7 @@ export class ProjectsComponent implements OnInit {
     this.retrieveProjects()
   }
 
-  retrieveProjects() {
+  retrieveProjects(silent = false) {
     const url =
       'count=' +
       this.COUNT +
@@ -126,10 +154,15 @@ export class ProjectsComponent implements OnInit {
       ']=' +
       this.direction
 
-    this.projectsSubscription = this.projectsService
-      .getProjects(url)
-      .subscribe((res) => {
-        this.projects = res.Items
+    this.projectsSubscription = forkJoin([
+      this.projectsService.getProjects(url),
+      this.diplomUserService.getUser(),
+    ])
+      .pipe(takeUntil(this.destroy$)).subscribe((res) => {
+        if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
+        this.diplomUser.HasAssignedDiplomProject = res[1].HasAssignedDiplomProject
+        this.diplomUser.HasChosenDiplomProject = res[1].HasChosenDiplomProject
+        this.projects = res[0].Items
         this.projectGroups = this.projects
           .map((a) => a.Group)
           .filter((v, i, a) => a.indexOf(v) === i)
@@ -196,9 +229,11 @@ export class ProjectsComponent implements OnInit {
       },
     })
 
-    dialogRef.afterClosed().subscribe((result) => {
+    dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (result != null && result) {
-        this.projectsService.chooseProject(projectId).subscribe(() => {
+        this.projectsService.chooseProject(projectId).pipe(takeUntil(this.destroy$)).subscribe(() => {
           this.appComponent.ngOnInit()
           this.addFlashMessageSuccess(
             this.translatePipe.transform(
@@ -225,7 +260,9 @@ export class ProjectsComponent implements OnInit {
       },
     })
 
-    dialogRef.afterClosed().subscribe((result) => {
+    dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (result != null && result.name != null) {
         var checkTheme = this.projects.find((i) => i.Theme === result.name)
         if (checkTheme == undefined) {
@@ -235,9 +272,9 @@ export class ProjectsComponent implements OnInit {
               result.name,
               result.selectedGroups.map((group) => group.GroupId)
             )
-            .subscribe(
+            .pipe(takeUntil(this.destroy$)).subscribe(
               () => {
-                this.ngOnInit()
+                this.retrieveProjects()
                 this.addFlashMessageSuccess(
                   this.translatePipe.transform(
                     'text.editor.edit.responseSave',
@@ -266,7 +303,7 @@ export class ProjectsComponent implements OnInit {
   }
 
   editProject(project: Project) {
-    this.projectsService.getProject(project.Id).subscribe((response) => {
+    this.projectsService.getProject(project.Id).pipe(takeUntil(this.destroy$)).subscribe((response) => {
       const dialogRef = this.dialog.open(AddProjectDialogComponent, {
         autoFocus: false,
         width: '600px',
@@ -282,7 +319,9 @@ export class ProjectsComponent implements OnInit {
         },
       })
 
-      dialogRef.afterClosed().subscribe((result) => {
+      dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
         if (result != null) {
           this.projectsService
             .editProject(
@@ -290,8 +329,8 @@ export class ProjectsComponent implements OnInit {
               result.name,
               result.selectedGroups.map((group) => group.GroupId)
             )
-            .subscribe(() => {
-              this.ngOnInit()
+            .pipe(takeUntil(this.destroy$)).subscribe(() => {
+              this.retrieveProjects()
               this.addFlashMessageSuccess(
                 this.translatePipe.transform(
                   'text.editor.edit.responseSave',
@@ -326,10 +365,12 @@ export class ProjectsComponent implements OnInit {
         },
       })
 
-      dialogRef.afterClosed().subscribe((result) => {
+      dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
         if (result != null && result) {
-          this.projectsService.deleteProject(project.Id).subscribe(() => {
-            this.ngOnInit()
+          this.projectsService.deleteProject(project.Id).pipe(takeUntil(this.destroy$)).subscribe(() => {
+            this.retrieveProjects()
             this.addFlashMessageSuccess(
               this.translatePipe.transform(
                 'text.editor.edit.responseDelete',
@@ -359,7 +400,7 @@ export class ProjectsComponent implements OnInit {
           '&filter[diplomProjectId]=' +
           project.Id
       )
-      .subscribe((response) => {
+      .pipe(takeUntil(this.destroy$)).subscribe((response) => {
         const dialogRef = this.dialog.open(AssignProjectDialogComponent, {
           autoFocus: false,
           width: '600px',
@@ -370,12 +411,14 @@ export class ProjectsComponent implements OnInit {
           },
         })
 
-        dialogRef.afterClosed().subscribe((result) => {
+        dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
           if (result != null && result) {
             this.projectsService
               .assignProject(project.Id, result)
-              .subscribe(() => {
-                this.ngOnInit()
+              .pipe(takeUntil(this.destroy$)).subscribe(() => {
+                this.retrieveProjects()
                 this.addFlashMessageSuccess(
                   this.translatePipe.transform(
                     'text.editor.edit.assignThemeForStudent',
@@ -389,8 +432,8 @@ export class ProjectsComponent implements OnInit {
   }
 
   approveChoice(project: Project) {
-    this.projectsService.approveChoice(project.Id).subscribe(() => {
-      this.ngOnInit()
+    this.projectsService.approveChoice(project.Id).pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.retrieveProjects()
       this.addFlashMessageSuccess(
         this.translatePipe.transform(
           'text.editor.edit.responseAssign',
@@ -421,10 +464,12 @@ export class ProjectsComponent implements OnInit {
       },
     })
 
-    dialogRef.afterClosed().subscribe((result) => {
+    dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (result != null && result) {
-        this.projectsService.removeAssignment(project.Id).subscribe(() => {
-          this.ngOnInit()
+        this.projectsService.removeAssignment(project.Id).pipe(takeUntil(this.destroy$)).subscribe(() => {
+          this.retrieveProjects()
           this.addFlashMessageSuccess(
             this.translatePipe.transform(
               'text.editor.edit.responseRemove',

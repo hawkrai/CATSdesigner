@@ -68,7 +68,11 @@ export class PercentagesComponent implements OnInit, OnDestroy {
         page: this.PAGE,
         filter: '{"subjectId":"' + this.subjectId + '"}',
       })
-      .subscribe((res) => (this.percentages = res.Items))
+      .subscribe((res) => {
+        this.percentages = [...res.Items].sort(
+          (a, b) => new Date(a.Date).getTime() - new Date(b.Date).getTime()
+        )
+      })
   }
 
   public getCourseUser() {
