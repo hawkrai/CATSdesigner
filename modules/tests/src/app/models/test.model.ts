@@ -10,6 +10,8 @@ export class Test {
   public Unlocked: boolean
   public CountOfQuestions: number
   public SubjectId: number
+  public SubjectName: string
+  public SubjectShortName: string
   public TimeForCompleting: number
   public Id: number
   public TestNumber: number

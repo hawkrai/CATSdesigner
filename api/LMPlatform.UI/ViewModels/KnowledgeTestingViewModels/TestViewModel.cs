@@ -28,6 +28,18 @@ namespace LMPlatform.UI.ViewModels.KnowledgeTestingViewModels
             set;
         }
 
+        public string SubjectName
+        {
+            get;
+            set;
+        }
+
+        public string SubjectShortName
+        {
+            get;
+            set;
+        }
+
         public int TimeForCompleting
         {
             get;

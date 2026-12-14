@@ -31,9 +31,9 @@ namespace Application.Infrastructure.KnowledgeTestsManagement
         
         void UnlockTestForStudent(int testId, int studentId, bool unlocked);
 
-        IEnumerable<Test> GetTestForLector(int currentUserId, int? subjectId = null, int excludeTestId = 0);
+        IEnumerable<Test> GetTestForLector(int currentUserId, int excludeTestId = 0);
 
-        IEnumerable<Question> GetQuestionsFromAnotherTests(int testId, int currentUserId, int? subjectId = null);
+        IEnumerable<Question> GetQuestionsFromAnotherTests(int testId, int currentUserId);
 
         void CheckForTestIsNotLocked(int testId);
 
