@@ -9,6 +9,13 @@ import { AutoUnsubscribeBase } from '../../../core/auto-unsubscribe-base'
 import { Observable, Subject } from 'rxjs'
 import { FormControl } from '@angular/forms'
 
+interface TestGroup {
+  subjectId: number
+  subjectName: string
+  subjectShortName: string
+  tests: Test[]
+}
+
 @AutoUnsubscribe
 @Component({
   selector: 'app-question-other-test',
@@ -26,8 +33,8 @@ export class QuestionOtherTestComponent
   public chosenQuestions: { [key: string]: string } = {}
   public request: Question = new Question()
   myControl = new FormControl()
-  filteredOptions: Observable<Test[]>
-  private subjectId: number
+  filteredOptions: Observable<TestGroup[]>
+  private testGroups: TestGroup[] = []
   private unsubscribeStream$: Subject<void> = new Subject<void>()
 
   constructor(
@@ -39,11 +46,8 @@ export class QuestionOtherTestComponent
   }
 
   ngOnInit() {
-    this.subjectId = JSON.parse(
-      localStorage.getItem('currentSubject') || '{}'
-    ).id
     this.testService
-      .getTestForLector(this.subjectId, Number(this.data.test))
+      .getTestForLector(Number(this.data.test))
       .pipe(
         tap((tests: Test[]) => {
           tests.forEach((test) => {
@@ -53,9 +57,8 @@ export class QuestionOtherTestComponent
             }
             test.tooltipTitle = sliced
           })
-          this.tests = tests.sort((n1, n2) =>
-            n1.Title.toLowerCase() > n2.Title.toLowerCase() ? 1 : -1
-          )
+          this.tests = tests
+          this.testGroups = this.buildTestGroups(tests)
         }),
         takeUntil(this.unsubscribeStream$)
       )
@@ -63,13 +66,7 @@ export class QuestionOtherTestComponent
     this.filteredOptions = this.myControl.valueChanges.pipe(
       startWith(''),
       map((value) => (typeof value === 'string' ? value : value.Title)),
-      map((name) => {
-        if (name) {
-          return this._filter(name)
-        } else {
-          return this.tests.slice()
-        }
-      })
+      map((name) => this._filter(name))
     )
   }
 
@@ -95,7 +92,7 @@ export class QuestionOtherTestComponent
 
   public onValueChange(event): void {
     this.testService
-      .getQuestionsFromOtherTest(event.option.value.Id, this.subjectId)
+      .getQuestionsFromOtherTest(event.option.value.Id)
       .pipe(takeUntil(this.unsubscribeStream$))
       .subscribe((questions) => {
         questions.forEach((question) => {
@@ -131,11 +128,65 @@ export class QuestionOtherTestComponent
     return user && user.Title ? user.Title : ''
   }
 
-  private _filter(name: string): Test[] {
-    const filterValue = name.toLowerCase()
-
-    return this.tests.filter(
-      (option) => option.Title.toLowerCase().indexOf(filterValue) === 0
+  public hasSelectedQuestions(): boolean {
+    return Object.keys(this.chosenQuestions).some(
+      (questionId) => !!this.chosenQuestions[questionId]
     )
+  }
+
+  private _filter(name: string): TestGroup[] {
+    const filterValue = (name || '').toLowerCase()
+
+    return this.testGroups
+      .map((group) => ({
+        ...group,
+        tests: group.tests.filter(
+          (test) => test.Title.toLowerCase().indexOf(filterValue) >= 0
+        ),
+      }))
+      .filter((group) => group.tests.length > 0)
+  }
+
+  private buildTestGroups(tests: Test[]): TestGroup[] {
+    const groups = new Map<string, TestGroup>()
+
+    ;(tests || []).forEach((test) => {
+      const subjectId =
+        test.SubjectId != null ? test.SubjectId : test.Id === 0 ? 0 : -1
+      const subjectKey = String(subjectId)
+      const subjectName = test.SubjectName || 'Без предмета'
+      const subjectShortName = test.SubjectShortName || subjectName
+
+      if (!groups.has(subjectKey)) {
+        groups.set(subjectKey, {
+          subjectId,
+          subjectName,
+          subjectShortName,
+          tests: [],
+        })
+      }
+
+      groups.get(subjectKey).tests.push(test)
+    })
+
+    return Array.from(groups.values())
+      .map((group) => ({
+        ...group,
+        tests: group.tests.sort((first, second) =>
+          first.Title.toLowerCase() > second.Title.toLowerCase() ? 1 : -1
+        ),
+      }))
+      .sort((first, second) => {
+        if (first.subjectId === 0) {
+          return -1
+        }
+        if (second.subjectId === 0) {
+          return 1
+        }
+        return first.subjectName.toLowerCase() >
+          second.subjectName.toLowerCase()
+          ? 1
+          : -1
+      })
   }
 }

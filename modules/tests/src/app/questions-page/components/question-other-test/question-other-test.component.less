@@ -2,40 +2,16 @@
   display: flex;
   height: 100%;
   flex-direction: column;
-  justify-content: space-between;
 }
 
-.question-other-test-wrapper {
-  display: flex;
-  flex-direction: column;
+app-popover-dialog {
   flex: 1 1 auto;
   min-height: 0;
 }
 
 .question-other-test {
-  &-title {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-  }
-
-  &-container {
-    text-align: left;
-    font-style: normal;
-    font-variant-caps: normal;
-    font-variant-ligatures: normal;
-    font-variant-numeric: normal;
-    font-variant-east-asian: normal;
-    font-weight: 400;
-    font-stretch: normal;
-    font-size: 20px;
-    line-height: 32px;
-    font-family: Roboto, 'Helvetica Neue', sans-serif;
-    margin: 0 0 0;
-  }
-
   &-description {
-    margin-top: -8px;
+    margin-bottom: 12px;
 
     span {
       color: rgb(130 130 130);
@@ -44,7 +20,26 @@
   }
 
   &-answers {
-    margin-bottom: 5px;
+    display: block;
+    margin-bottom: 6px;
+
+    ::ng-deep {
+      .mat-checkbox-layout {
+        width: 100%;
+        align-items: flex-start;
+      }
+
+      .mat-checkbox-inner-container {
+        margin-top: 2px;
+      }
+
+      .mat-checkbox-label {
+        width: 100%;
+        line-height: 20px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+    }
   }
 
   &-empty {
@@ -54,11 +49,9 @@
   }
 
   &-results {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
 
   &-loader {
@@ -66,8 +59,4 @@
     align-items: center;
     justify-content: center;
   }
-}
-
-.mat-dialog-actions {
-  justify-content: flex-end;
 }

@@ -365,23 +365,34 @@ namespace LMPlatform.UI.Controllers
         }
 
         [System.Web.Http.HttpGet]
-        public JsonResult GetTestForLector(int? subjectId = null, int testId = 0)
+        public JsonResult GetTestForLector(int testId = 0)
         {
-            var tests = this.TestsManagementService.GetTestForLector(this.CurrentUserId, subjectId, testId);
-            var testViewModels = tests.Select(TestViewModel.FromTest).OrderBy(t => t.Title).ToList();
+            var tests = this.TestsManagementService.GetTestForLector(this.CurrentUserId, testId);
+            var testViewModels = tests
+                .Select(test =>
+                {
+                    var viewModel = TestViewModel.FromTest(test);
+                    viewModel.SubjectName = test.Subject?.Name;
+                    viewModel.SubjectShortName = test.Subject?.ShortName;
+                    return viewModel;
+                })
+                .OrderBy(t => t.Title)
+                .ToList();
             testViewModels.Add(new TestViewModel
             {
                 Id = 0,
-                Title = "Все тесты"
+                Title = "Все тесты",
+                SubjectName = "Все предметы",
+                SubjectShortName = "Все"
             });
 
             return this.Json(testViewModels, JsonRequestBehavior.AllowGet);
         }
 
         [System.Web.Http.HttpGet]
-        public JsonResult GetQuestionsFromAnotherTests(int testId, int? subjectId = null)
+        public JsonResult GetQuestionsFromAnotherTests(int testId)
         {
-            var questions = this.TestsManagementService.GetQuestionsFromAnotherTests(testId, this.CurrentUserId, subjectId);
+            var questions = this.TestsManagementService.GetQuestionsFromAnotherTests(testId, this.CurrentUserId);
             var questionViewModels = questions.Select(QuestionViewModel.FromQuestion).ToList();
 
             return this.Json(questionViewModels, JsonRequestBehavior.AllowGet);

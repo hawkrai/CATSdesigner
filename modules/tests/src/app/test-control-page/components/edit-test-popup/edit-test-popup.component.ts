@@ -66,8 +66,10 @@ export class EditTestPopupComponent
   public eumkRootsLoading = false
   public hasQuestions = false
   public isSaving = false
+  public hasChanges = false
   private subjectId: number
   private eumkRootsLoaded = false
+  private suppressFormChanges = false
   private unsubscribeStream$: Subject<void> = new Subject<void>()
   isLoading: boolean
   constructor(
@@ -133,6 +135,7 @@ export class EditTestPopupComponent
           EumkRootConceptId: new FormControl(null),
           SubjectId: new FormControl(this.subjectId),
         })
+        this.trackFormChanges()
         this.formGroup
           .get('Type')
           .valueChanges.pipe(takeUntil(this.unsubscribeStream$))
@@ -210,7 +213,7 @@ export class EditTestPopupComponent
           const control = this.formGroup.get('EumkRootConceptId')
           if (control && !control.value) {
             if (this.eumkRoots.length === 1) {
-              control.setValue(this.eumkRoots[0].Id)
+              this.setFormValue({ EumkRootConceptId: this.eumkRoots[0].Id })
             } else if (this.eumkRoots.length > 1) {
               control.markAsTouched()
             }
@@ -271,7 +274,7 @@ export class EditTestPopupComponent
               : test.ForSelfStudy
                 ? TestType.ForSelfStudy
                 : TestType.Control
-        this.formGroup.patchValue({
+        this.setFormValue({
           Title: test.Title,
           Description: test.Description,
           CountOfQuestions: test.CountOfQuestions,
@@ -287,6 +290,8 @@ export class EditTestPopupComponent
             this.inferEumkRootFromQuestions(this.data.event.Id)
           }
         }
+        this.hasChanges = false
+        this.formGroup.markAsPristine()
         this.isLoading = false
       })
   }
@@ -305,10 +310,26 @@ export class EditTestPopupComponent
           .pipe(takeUntil(this.unsubscribeStream$))
           .subscribe((rootId) => {
             if (rootId) {
-              this.formGroup.patchValue({ EumkRootConceptId: rootId })
+              this.setFormValue({ EumkRootConceptId: rootId })
             }
           })
       })
+  }
+
+  private trackFormChanges(): void {
+    this.formGroup.valueChanges
+      .pipe(takeUntil(this.unsubscribeStream$))
+      .subscribe(() => {
+        if (!this.suppressFormChanges) {
+          this.hasChanges = true
+        }
+      })
+  }
+
+  private setFormValue(value: any): void {
+    this.suppressFormChanges = true
+    this.formGroup.patchValue(value)
+    this.suppressFormChanges = false
   }
 
   onYesClick() {

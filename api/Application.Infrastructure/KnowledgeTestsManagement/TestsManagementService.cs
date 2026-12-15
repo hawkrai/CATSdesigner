@@ -408,18 +408,15 @@ namespace Application.Infrastructure.KnowledgeTestsManagement
 			}
 		}
 
-		public IEnumerable<Test> GetTestForLector(int currentUserId, int? subjectId = null, int excludeTestId = 0)
+		public IEnumerable<Test> GetTestForLector(int currentUserId, int excludeTestId = 0)
 		{
 			IEnumerable<Test> searchResults;
 			using (var repositoriesContainer = new LmPlatformRepositoriesContainer())
 			{
 				var query = new Query<Test>();
 				query.AddFilterClause(test => test.Subject.SubjectLecturers.Any(sl => sl.LecturerId == currentUserId));
-
-				if (subjectId.HasValue)
-				{
-					query.AddFilterClause(test => test.SubjectId == subjectId.Value);
-				}
+				query.AddFilterClause(test => test.Questions.Any());
+				query.Include(test => test.Subject);
 
 				if (excludeTestId > 0)
 				{
@@ -434,7 +431,7 @@ namespace Application.Infrastructure.KnowledgeTestsManagement
 			return searchResults;
 		}
 
-		public IEnumerable<Question> GetQuestionsFromAnotherTests(int testId, int currentUserId, int? subjectId = null)
+		public IEnumerable<Question> GetQuestionsFromAnotherTests(int testId, int currentUserId)
 		{
 			IEnumerable<Question> searchResults;
 			using (var repositoriesContainer = new LmPlatformRepositoriesContainer())
@@ -449,11 +446,6 @@ namespace Application.Infrastructure.KnowledgeTestsManagement
 				{
 					query.AddFilterClause(
 						question => question.TestId == testId);
-				}
-
-				if (subjectId.HasValue)
-				{
-					query.AddFilterClause(question => question.Test.SubjectId == subjectId.Value);
 				}
 
 				searchResults = repositoriesContainer.QuestionsRepository.GetAll(query).ToList();
