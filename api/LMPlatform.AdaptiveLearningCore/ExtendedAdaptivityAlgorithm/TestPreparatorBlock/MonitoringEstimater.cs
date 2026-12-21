@@ -8,21 +8,24 @@ namespace LMPlatform.AdaptiveLearningCore.ExtendedAdaptivityAlgorithm.TestPrepar
 {
 	internal class MonitoringEstimater
 	{
-		private const double OPTIMUM = 0.7;
+		private const double MATCH_FASTER_LIMIT = 0.5;
+		private const double FASTER_LIMIT = 0.9;
+		private const double EQUAL_LIMIT = 1.1;
+		private const double SLOWER_LIMIT = 2;
+
 		internal static MonitoringResult EstimateMonitoringTimes(int currentMonitoring, int monitoringByDefault)
 		{
+			if (monitoringByDefault <= 0)
+			{
+				return MonitoringResult.EQUAL;
+			}
 
-			var ratio = (double)monitoringByDefault / (currentMonitoring + monitoringByDefault);
+			var ratio = (double)Math.Max(currentMonitoring, 0) / monitoringByDefault;
 
-			return FuzzySetSolver.GetResultByOptimum<MonitoringResult>(OPTIMUM, ratio);
-
-			//var ratio = (double)monitoringByDefault / currentMonitoring;
-
-			//return ratio < 0.5 ? MonitoringResult.MATCH_SLOWER : 
-			//		 ratio < 1 ? MonitoringResult.SLOWER :
-			//			ratio == 1 ? MonitoringResult.EQUAL : 
-			//				ratio < 2 ? MonitoringResult.FASTER : MonitoringResult.MATCH_FASTER;
-
+			return ratio <= MATCH_FASTER_LIMIT ? MonitoringResult.MATCH_FASTER :
+					ratio < FASTER_LIMIT ? MonitoringResult.FASTER :
+						ratio <= EQUAL_LIMIT ? MonitoringResult.EQUAL :
+							ratio < SLOWER_LIMIT ? MonitoringResult.SLOWER : MonitoringResult.MATCH_SLOWER;
 		}
 	}
 

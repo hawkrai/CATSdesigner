@@ -1,4 +1,4 @@
-import { Component, Inject } from '@angular/core'
+import { Component, Inject, OnDestroy } from '@angular/core'
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog'
 import { DialogData } from '../../../../models/DialogData'
 import { AdaptivityService } from '../../../../service/adaptivity.service'
@@ -7,6 +7,7 @@ import { ThemaStudyResult } from '../../../../models/ThemaStudyResult'
 import { AdaptivityType } from '../../../../models/adaptivity-type.enum'
 import { FileExtension } from '../../../../models/file/file-extension.enum'
 import { LibreOfficeAvailabilityService } from '../../../../service/libre-office-availability.service'
+import { ConvertedPdfService } from '../../../../service/converted-pdf.service'
 import { StorageKeys } from '../../../../../../../../container/src/app/core/models/storage-keys.enum'
 import { UserRole } from '../../../../../../../../container/src/app/core/models/user-role.enum'
 
@@ -15,7 +16,7 @@ import { UserRole } from '../../../../../../../../container/src/app/core/models/
   templateUrl: './materials-popover.component.html',
   styleUrls: ['./materials-popover.component.less'],
 })
-export class MaterialsPopoverComponent {
+export class MaterialsPopoverComponent implements OnDestroy {
   public files = []
   page: number = 1
   path: string
@@ -42,11 +43,15 @@ export class MaterialsPopoverComponent {
   canRestartLearning: boolean = false
   isThemaTestMissing: boolean = false
   isLector: boolean
+  isTruncatedPdf: boolean = false
+  complexName: string
 
   showTimer: boolean
   seconds: number
   studentSeconds: number = 0
   time: string
+  private countDownTimerId: number
+  private watchTimerId: number
 
   isTest: boolean
   testId: string
@@ -64,10 +69,12 @@ export class MaterialsPopoverComponent {
     public dialogRef: MatDialogRef<MaterialsPopoverComponent>,
     private adaptivityService: AdaptivityService,
     @Inject(MAT_DIALOG_DATA) public data: DialogData,
-    private libreOfficeAvailability: LibreOfficeAvailabilityService
+    private libreOfficeAvailability: LibreOfficeAvailabilityService,
+    private convertedPdfService: ConvertedPdfService
   ) {
     this.path = data.url
     this.isAdaptive = data.isAdaptive
+    this.complexName = data.complexName
     this.materialPathes
     this.countWatchTime()
 
@@ -134,6 +141,7 @@ export class MaterialsPopoverComponent {
       this.seconds = adaptivity.timeToWait
       this.countDown()
     } else {
+      this.stopCountDown()
       this.showTimer = false
       this.toTestButtonEnabled = true
     }
@@ -296,45 +304,66 @@ export class MaterialsPopoverComponent {
   }
 
   countDown() {
-    if (this.adaptivityType === AdaptivityType.Base) {
+    this.stopCountDown()
+
+    if (this.adaptivityType === AdaptivityType.Base || !(this.seconds > 0)) {
       this.seconds = 0
       this.toTestButtonEnabled = true
       this.showTimer = false
       return
     }
 
-    window.setInterval(() => {
+    this.time = this.getStrTime()
+    this.countDownTimerId = window.setInterval(() => {
       this.seconds -= 1
       this.time = this.getStrTime()
-      if (this.seconds == 0) {
+      if (this.seconds <= 0) {
         this.toTestButtonEnabled = true
         this.showTimer = false
-        return
+        this.stopCountDown()
       }
     }, 1000)
   }
 
   countWatchTime() {
-    window.setInterval(() => {
+    this.watchTimerId = window.setInterval(() => {
       this.studentSeconds += 1
     }, 1000)
   }
 
   getStrTime(): string {
-    if (this.seconds > 60) {
-      var min = Math.floor(this.seconds / 60)
-      var sec = this.seconds % 60
-    } else {
-      var sec = this.seconds
-      var min = 0
-    }
-    var minStr = min < 10 ? '0' + min : min
-    var secStr = sec < 10 ? '0' + sec : sec
+    const seconds = Math.max(this.seconds, 0)
+    const min = Math.floor(seconds / 60)
+    const sec = seconds % 60
+    const minStr = min < 10 ? '0' + min : `${min}`
+    const secStr = sec < 10 ? '0' + sec : `${sec}`
     return `${minStr}:${secStr}`
+  }
+
+  ngOnDestroy(): void {
+    this.stopCountDown()
+    window.clearInterval(this.watchTimerId)
+  }
+
+  private stopCountDown(): void {
+    if (this.countDownTimerId) {
+      window.clearInterval(this.countDownTimerId)
+      this.countDownTimerId = undefined
+    }
   }
 
   onNoClick(): void {
     this.dialogRef.close(this.studentSeconds)
+  }
+
+  get isToolbarVisible(): boolean {
+    return (
+      !this.needToGetInitialTest &&
+      !this.isTest &&
+      !this.isEndLearning &&
+      !this.isPredTestNotLinked &&
+      !this.isAccessDenied
+    )
   }
 
   get hasCurrentMaterial(): boolean {
@@ -356,6 +385,19 @@ export class MaterialsPopoverComponent {
 
   private isPdfFile(filePath: string): boolean {
     return !!filePath && filePath.toLowerCase().endsWith(`.${FileExtension.Pdf}`)
+  }
+
+  onPdfLoaded(): void {
+    if (!this.isLector) {
+      return
+    }
+
+    const filePath = this.currentViewerFilePath
+    this.convertedPdfService.isTruncated(filePath).subscribe((isTruncated) => {
+      if (filePath === this.currentViewerFilePath) {
+        this.isTruncatedPdf = isTruncated
+      }
+    })
   }
 
   zoomIn() {

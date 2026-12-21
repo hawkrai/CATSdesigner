@@ -87,6 +87,8 @@ namespace LMPlatform.AdaptiveLearningCore.ExtendedAdaptivityAlgorithm
 		}
 		private static void PrepareCheckedValue<T>(ref double checkedValue, Dictionary<T, List<WeightFunctionElement>> weights)
 		{
+			checkedValue = double.IsNaN(checkedValue) ? 0 : Math.Min(Math.Max(checkedValue, 0), 1);
+
 			while (true)
 			{
 				var rounded = Math.Round(checkedValue, 2);
@@ -103,12 +105,13 @@ namespace LMPlatform.AdaptiveLearningCore.ExtendedAdaptivityAlgorithm
 			var weights = CalculateWeights(enumVals, optimal, isReversiveEstimation);
 
 			PrepareCheckedValue<T>(ref checkedValue, weights);
+			var roundedValue = Math.Round(checkedValue, 2);
 
 			var resDict = weights
 				.Select(x => new 
 				{ x.Key, 
 					Value = x.Value
-					.First(y => y.Value == Math.Round(checkedValue)).Weight 
+					.First(y => y.Value == roundedValue).Weight 
 				}).ToDictionary(x => x.Key, x => x.Value);
 
 			return resDict.First(x => x.Value == resDict.Values.Max()).Key;			
@@ -124,13 +127,14 @@ namespace LMPlatform.AdaptiveLearningCore.ExtendedAdaptivityAlgorithm
 				var weights = CalculateWeights(enumVals, arg.optimal, arg.isReversiveEstimation);
 				var checkedValue = arg.checkedValue;
 				PrepareCheckedValue<T>(ref checkedValue, weights);
+				var roundedValue = Math.Round(checkedValue, 2);
 
 				var loopResDict = weights
 					.Select(x => new
 					{
 						x.Key,
 						Value = x.Value
-						.First(y => y.Value == Math.Round(arg.checkedValue)).Weight
+						.First(y => y.Value == roundedValue).Weight
 					}).ToDictionary(x => x.Key, x => x.Value);
 
 				var loopRes = loopResDict.First(x => x.Value == loopResDict.Values.Max());

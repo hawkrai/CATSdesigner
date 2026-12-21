@@ -29,6 +29,7 @@ export interface DialogData {
   
   //Adaptive Learning
   isAdaptive?: boolean
+  complexName?: string
   adaptivityType?: number
   adaptivity?: Adaptivity
 

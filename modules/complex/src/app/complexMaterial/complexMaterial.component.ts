@@ -130,6 +130,7 @@ export class ComplexMaterialComponent implements OnInit {
       adaptivityType: adaptivityType,
       isAdaptive: true,
       adaptivity: themaRes,
+      complexName: this.complexName,
     }
 
     this.dialog.open(MaterialsPopoverComponent, {

@@ -234,8 +234,10 @@ namespace LMPlatform.UI.Services.AdaptiveLearning
 				? testSettingsSource.CountOfQuestions
 				: NEEDED_QUSTIONS_COUNT;
 
+			var expectedSeconds = GetExpectedThemaSeconds(complexId, eumkRootConceptId);
+
 			var questionIds = adaptivityProcessor
-				.PrepareListOfTestQuestions(prevThemas, allTestQuestions, monitoringRes, 0, neededQuestionsCount)
+				.PrepareListOfTestQuestions(prevThemas, allTestQuestions, monitoringRes, expectedSeconds, neededQuestionsCount)
 				.Distinct()
 				.ToArray();
 
@@ -348,7 +350,7 @@ namespace LMPlatform.UI.Services.AdaptiveLearning
 			{
 				NextThemaId = first.ThemaId,
 				NextMaterialPath = GetNextThemaPath(first.ThemaId, eumkRootConceptId, out int timeToWait),
-				ShouldWaitBeforeTest = (ThemaSolutions)first.ThemaResume == ThemaSolutions.REPEAT_CURRENT,
+				ShouldWaitBeforeTest = first.FinalThemaResult.HasValue,
 				TimeToWait = timeToWait,
 				NeedToDoPredTest = false,
 				Code = "200"
@@ -641,6 +643,19 @@ namespace LMPlatform.UI.Services.AdaptiveLearning
 
 			paths.AddRange(nodePaths);
 			totalSeconds += WatchingTimeService.GetEstimatedTime(node.Container);
+		}
+
+		private int GetExpectedThemaSeconds(int themaId, int eumkRootConceptId)
+		{
+			try
+			{
+				GetNextThemaPath(themaId, eumkRootConceptId, out var seconds);
+				return seconds;
+			}
+			catch
+			{
+				return 0;
+			}
 		}
 
 		private List<string> GetNextThemaPath(int themaId, int eumkRootConceptId, out int generalTime)

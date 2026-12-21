@@ -37,6 +37,7 @@ namespace Application.Infrastructure.Export
         private const string DocxExtension = ".docx";
         private const string NotEmbeddableFileNote = "Файл «{0}» не может быть встроен в документ: формат {1} не поддерживается. Сохраните его в формате .docx или .pdf.";
         private const string UnreadableFileNote = "Не удалось встроить содержимое файла «{0}».";
+        private const string TruncatedFileNote = "Файл «{0}» был сконвертирован с ограничением в 3 страницы, исходный документ не найден. Загрузите файл заново.";
         private const string RunningHeaderSeparator = " / ";
         private const string DefaultLibreOfficePath = @"C:\Program Files\LibreOffice\program\soffice.exe";
         private const float PdfPageMargin = 50f;
@@ -416,9 +417,15 @@ namespace Application.Infrastructure.Export
                 var ext = (Path.GetExtension(filePath) ?? string.Empty).ToLowerInvariant();
                 if (ext == PdfExtension)
                 {
+                    var isTruncated = ConvertedPdfRepairer.RepairIfTruncated(filePath);
                     var bytes = SafeReadAllBytes(filePath);
                     if (IsReadablePdf(bytes))
                     {
+                        if (isTruncated)
+                        {
+                            notes.Add(string.Format(TruncatedFileNote, a.Name));
+                        }
+
                         FlushInlineContent();
                         chunks.Add(new PdfChunk(bytes, header));
                     }
@@ -850,7 +857,7 @@ namespace Application.Infrastructure.Export
             }
         }
 
-        private static BaseFont TryCreateUnicodeFont()
+        internal static BaseFont TryCreateUnicodeFont()
         {
             try
             {

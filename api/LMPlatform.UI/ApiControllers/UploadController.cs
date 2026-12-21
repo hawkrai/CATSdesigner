@@ -160,6 +160,17 @@ namespace LMPlatform.UI.ApiControllers
             }
         }
 
+        [System.Web.Http.HttpGet]
+        public bool IsTruncatedPdf(string truncatedPdfFileName)
+        {
+            if (string.IsNullOrEmpty(truncatedPdfFileName) || truncatedPdfFileName.Contains(".."))
+            {
+                return false;
+            }
+
+            return ConvertedPdfRepairer.RepairIfTruncated(_storageRoot + truncatedPdfFileName);
+        }
+
         [System.Web.Http.HttpPost]
         public IEnumerable<AttachedFile> UploadFiles()
         {
@@ -182,6 +193,9 @@ namespace LMPlatform.UI.ApiControllers
             var filePath = _storageRoot + fileName;
             if (File.Exists(filePath))
             {
+                ConvertedPdfRepairer.RepairIfTruncated(filePath);
+
+
                 var response = new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StreamContent(new FileStream(filePath, FileMode.Open, FileAccess.Read))

@@ -84,6 +84,8 @@
   "complex.firstTime": "This is your first time working with adaptive learning in this subject",
   "complex.forStart": "To start the learning process, please take the pre-test",
   "complex.availableTests": "The transition to the tests will be available via",
+  "complex.learningStart": "We are beginning the adaptive learning process for the educational complex",
+  "complex.truncatedPdf": "This file was converted to PDF with a 3-page limit, and the source document was not kept. Please upload the file again.",
   "complex.finishProcess": "The learning process is completed",
   "complex.exit": "To exit, click Cancel",
   "complex.finish": "To proceed to the training, click Finish",
