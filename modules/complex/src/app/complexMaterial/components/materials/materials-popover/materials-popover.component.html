@@ -1,69 +1,79 @@
-<div mat-dialog-actions *ngIf="!needToGetInitialTest && !isTest && !isEndLearning && !isPredTestNotLinked && !isAccessDenied">
-  <button
-    *ngIf="zoomInButtonVisible && isBuiltInViewerMode"
-    mat-raised-button
-    mat-button
-    class="color-button"
-    (click)="zoomIn()"
-  >
-    <mat-icon>zoom_in</mat-icon>
-    {{ 'common.zoomIn' | translate: 'Увеличить' }}
-  </button>
-  <button
-    *ngIf="zoomOutButtonVisible && isBuiltInViewerMode"
-    mat-raised-button
-    mat-button
-    class="color-button"
-    (click)="zoomOut()"
-  >
-    <mat-icon>zoom_out</mat-icon>
-    {{ 'common.zoomOut' | translate: 'Уменьшить' }}
-  </button>
-  <button
-    *ngIf="prevButtonVisible"
-    mat-raised-button
-    mat-button
-    class="color-button"
-    (click)="goToPrevMaterial()"
-  >
-    <mat-icon>fast_rewind</mat-icon>
-    {{ 'common.prevTopic' | translate: 'Предыдущая тема' }}
-  </button>
-  <button
-    *ngIf="nextButtonVisible"
-    mat-raised-button
-    mat-button
-    class="color-button"
-    (click)="goToNextMaterial()"
-  >
-    {{ 'common.nextTopic' | translate: 'Следующая тема' }}
-    <mat-icon>fast_forward</mat-icon>
-  </button>
-  <a
-    *ngIf="toTestButtonVisible"
-    class="to-tests-link main-anchor"
-    [class.to-tests-link--disabled]="!toTestButtonEnabled"
-    (click)="toTestButtonEnabled && goToTests()"
-  >
-    {{ 'complex.toTests' | translate: 'К тестам' }}
-    <mat-icon class="to-tests-link__icon">arrow_forward</mat-icon>
-  </a>
-  <div class="cancel-button">
+<div mat-dialog-actions class="viewer-toolbar" *ngIf="isToolbarVisible">
+  <div class="viewer-toolbar__left">
+    <a
+      *ngIf="toTestButtonVisible"
+      class="to-tests-link main-anchor"
+      [class.to-tests-link--disabled]="!toTestButtonEnabled"
+      (click)="toTestButtonEnabled && goToTests()"
+    >
+      {{ 'complex.toTests' | translate: 'К тестам' }}
+      <mat-icon class="to-tests-link__icon">arrow_forward</mat-icon>
+    </a>
+  </div>
+  <div class="viewer-toolbar__center">
+    <button
+      *ngIf="zoomInButtonVisible && isBuiltInViewerMode"
+      mat-raised-button
+      mat-button
+      class="color-button"
+      (click)="zoomIn()"
+    >
+      <mat-icon>zoom_in</mat-icon>
+      {{ 'common.zoomIn' | translate: 'Увеличить' }}
+    </button>
+    <button
+      *ngIf="zoomOutButtonVisible && isBuiltInViewerMode"
+      mat-raised-button
+      mat-button
+      class="color-button"
+      (click)="zoomOut()"
+    >
+      <mat-icon>zoom_out</mat-icon>
+      {{ 'common.zoomOut' | translate: 'Уменьшить' }}
+    </button>
+    <button
+      *ngIf="prevButtonVisible"
+      mat-raised-button
+      mat-button
+      class="color-button"
+      (click)="goToPrevMaterial()"
+    >
+      <mat-icon>fast_rewind</mat-icon>
+      {{ 'common.prevTopic' | translate: 'Предыдущая тема' }}
+    </button>
+    <button
+      *ngIf="nextButtonVisible"
+      mat-raised-button
+      mat-button
+      class="color-button"
+      (click)="goToNextMaterial()"
+    >
+      {{ 'common.nextTopic' | translate: 'Следующая тема' }}
+      <mat-icon>fast_forward</mat-icon>
+    </button>
+  </div>
+  <div class="viewer-toolbar__right">
     <button mat-icon-button (click)="onNoClick()">
       <mat-icon>clear</mat-icon>
     </button>
   </div>
 </div>
 
-<div mat-dialog-content class="lab-work-component__popover" #popoverContent>
+<div
+  mat-dialog-content
+  class="lab-work-component__popover"
+  [class.lab-work-component__popover--full]="!isToolbarVisible"
+  #popoverContent
+>
   <div *ngIf="needToGetInitialTest" class="need-pred-test">
     <div class="predtest-description-title-text">
       <p>
         {{
-          'complex.firstTime'
+          'complex.learningStart'
             | translate
-              : 'Вы впервые работаете с адаптивным обучением на этом предмете'
-        }}!
+              : 'Начинаем процесс адаптивного обучения для ЭУМК'
+        }}
+        <ng-container *ngIf="complexName">“{{ complexName }}”</ng-container>
       </p>
       <button mat-icon-button (click)="onNoClick()">
         <mat-icon>clear</mat-icon>
@@ -99,6 +109,14 @@
     }}
   </div>
 
+  <div *ngIf="isTruncatedPdf && showMaterial && isBuiltInViewerMode" class="truncated-pdf-warning">
+    {{
+      'complex.truncatedPdf'
+        | translate
+          : 'Этот файл был сконвертирован в PDF с ограничением в 3 страницы, а исходный документ не сохранился. Загрузите файл заново.'
+    }}
+  </div>
+
   <span *ngIf="showTimer"
     >{{
       'complex.availableTests'
@@ -122,6 +140,7 @@
     [(page)]="page"
     [show-all]="true"
     [zoom]="zoom"
+    (after-load-complete)="onPdfLoaded()"
     style="display: block"
     [zoom-scale]="page - width"
     style="width: 100%; height: 100vh"

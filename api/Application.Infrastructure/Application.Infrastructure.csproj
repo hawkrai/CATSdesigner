@@ -241,6 +241,7 @@
     <Compile Include="Export\WordCourseProject.cs" />
     <Compile Include="Extensions\EnumerableExtensions.cs" />
     <Compile Include="FilesManagement\AttachedFile.cs" />
+    <Compile Include="FilesManagement\ConvertedPdfRepairer.cs" />
     <Compile Include="FilesManagement\FilesManagementService.cs" />
     <Compile Include="FilesManagement\IFilesManagementService.cs" />
     <Compile Include="FoldersManagement\FoldersManagementService.cs" />

@@ -1,5 +1,5 @@
 <table class="thema-results" *ngIf="themas?.length">
-  <tr class="thema-results__header">
+  <tr class="thema-results__header" *ngIf="showPercent">
     <th>{{ 'complex.themaResults.theme' | translate: 'Тема' }}</th>
     <th *ngIf="showPercent">
       {{ 'complex.themaResults.status' | translate: 'Статус' }}
