@@ -235,7 +235,9 @@
     <button
       mat-raised-button
       color="primary"
-      [disabled]="!formGroup || isLoading || isSaving"
+      [disabled]="
+        !formGroup || isLoading || isSaving || formGroup.invalid || !hasChanges
+      "
       (click)="onYesClick()"
     >
       {{ 'button.save' | translate: 'Сохранить' }}

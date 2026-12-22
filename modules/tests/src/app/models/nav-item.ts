@@ -4,4 +4,6 @@ export class NavItem {
   iconName: string = 'speaker_notes'
   route?: string
   Children?: NavItem[]
+  HasData?: boolean
+  TestId?: number
 }

@@ -108,6 +108,7 @@ export class QuestionPopupComponent
   public eumkNavItems: NavItem[] = []
   public isLoading = false
   public sectionsLoading = false
+  public hasChanges = false
 
   constructor(
     public dialogRef: MatDialogRef<QuestionPopupComponent>,
@@ -175,6 +176,7 @@ export class QuestionPopupComponent
     })
     this.chosenQuestionType = question.QuestionType
     this.initExisting(this.question.Answers)
+    this.trackFormChanges()
   }
 
   private setupNewQuestionForm(): void {
@@ -189,10 +191,10 @@ export class QuestionPopupComponent
           whitespace,
         ])
       ),
-        Description: new FormControl(
-          ''
-          /*Validators.compose([Validators.maxLength(1000)])*/
-        ),
+      Description: new FormControl(
+        ''
+        /*Validators.compose([Validators.maxLength(1000)])*/
+      ),
       ComplexityLevel: new FormControl(
         1,
         Validators.compose([
@@ -202,6 +204,7 @@ export class QuestionPopupComponent
         ])
       ),
     })
+    this.trackFormChanges()
   }
 
   private loadEumkSections(subjectId: string): void {
@@ -221,7 +224,7 @@ export class QuestionPopupComponent
         takeUntil(this.unsubscribeStream$)
       )
       .subscribe((concept) => {
-        this.navItems = concept || []
+        this.navItems = this.filterTopicsWithContent(concept || [])
         this.applyEumkNavItems()
         if (this.conceptId) {
           this.getConceptName()
@@ -234,7 +237,18 @@ export class QuestionPopupComponent
     this.dialogRef.close()
   }
 
+  public markChanged(): void {
+    this.hasChanges = true
+  }
+
+  private trackFormChanges(): void {
+    this.formGroup.valueChanges
+      .pipe(takeUntil(this.unsubscribeStream$))
+      .subscribe(() => this.markChanged())
+  }
+
   public addAnswer(): void {
+    this.markChanged()
     if (this.chosenQuestionType === 0) {
       let num: any = Object.keys(this.chars)[Object.keys(this.chars).length - 1]
       num = Number(num.split('key')[1])
@@ -267,6 +281,7 @@ export class QuestionPopupComponent
   }
 
   public onValueChange(event): void {
+    this.markChanged()
     this.chosenQuestionType = event.source.value
     this.charsde = []
     this.question['QuestionType'] = event.source.value
@@ -282,6 +297,7 @@ export class QuestionPopupComponent
   }
 
   public deleteAnswer(control: string) {
+    this.markChanged()
     if (this.chosenQuestionType === 0) {
       delete this.chars[control]
       this.charsde = Object.keys(this.chars)
@@ -411,9 +427,26 @@ export class QuestionPopupComponent
   }
 
   selectConcept(Id: any) {
+    this.markChanged()
     this.conceptId = Id
     this.question.ConceptId = Id
     this.getConceptName()
+  }
+
+  private filterTopicsWithContent(items: NavItem[]): NavItem[] {
+    return (items || []).reduce((result: NavItem[], item: NavItem) => {
+      const children = this.filterTopicsWithContent(item.Children)
+      const hasOwnContent = !!item.HasData || !!item.TestId
+
+      if (hasOwnContent || children.length > 0) {
+        result.push({
+          ...item,
+          Children: children,
+        })
+      }
+
+      return result
+    }, [])
   }
 
   private applyEumkNavItems(): void {
@@ -432,9 +465,7 @@ export class QuestionPopupComponent
     if (!this.containsConcept(this.eumkNavItems, this.conceptId)) {
       return false
     }
-    return (
-      this.conceptId !== item.Id && !this.hasChild(item, this.conceptId)
-    )
+    return this.conceptId !== item.Id && !this.hasChild(item, this.conceptId)
   }
 
   private containsConcept(items: NavItem[], conceptId: any): boolean {
