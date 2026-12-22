@@ -216,7 +216,6 @@ namespace Application.Infrastructure.DPManagement
                     .Where(x =>
                         x.DiplomPercentagesGraphToGroups.Any(g => g.GroupId == studentGroupId)
                         || studentGraphIds.Contains(x.Id))
-                    .Where(x => x.Date >= _currentAcademicYearStartDate && x.Date < _currentAcademicYearEndDate)
                     .Select(ToPercentageData)
                     .OrderBy(x => x.Date)
                     .ToList();
@@ -228,14 +227,12 @@ namespace Application.Infrastructure.DPManagement
                     .AsNoTracking()
                     .Include(x => x.DiplomPercentagesGraphToGroups)
                     .Where(x => x.LecturerId == userId)
-                    .Where(x => x.Date >= _currentAcademicYearStartDate && x.Date < _currentAcademicYearEndDate)
                     .Select(ToPercentageData)
                     .OrderBy(x => x.Date)
                     .ToList();
             }
 
             return GetPercentageGraphDataForLecturerQuery(userId, 0)
-                .Where(x => x.Date >= _currentAcademicYearStartDate && x.Date < _currentAcademicYearEndDate)
                 .OrderBy(x => x.Date)
                 .ToList();
         }
@@ -284,7 +281,6 @@ namespace Application.Infrastructure.DPManagement
             }
 
             return Context.DiplomProjectConsultationDates
-                .Where(x => x.Day >= _currentAcademicYearStartDate && x.Day < _currentAcademicYearEndDate)
                 .Where(x => x.LecturerId == userId)
                 .Join(Context.Lecturers,
                     c => c.LecturerId,

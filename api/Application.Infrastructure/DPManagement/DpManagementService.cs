@@ -37,14 +37,11 @@ namespace Application.Infrastructure.DPManagement
 
             if (actAsSecretary)
             {
-                var currentYear = _currentAcademicYearEndDate.Year.ToString();
-
                 var studentQuery = Context.Students
                     .AsNoTracking()
                     .Include(x => x.Group)
                     .Include(x => x.AssignedDiplomProjects.Select(adp => adp.DiplomProject.Lecturer))
                     .Where(x => x.Group.SecretaryId == userId)
-                    .Where(x => x.Group.GraduationYear == currentYear)
                     .Where(x => x.IsActive == true)
                     .Where(x => x.Confirmed == true || (x.Confirmed == null && x.DeletedOn == null));
 
@@ -469,7 +466,7 @@ namespace Application.Infrastructure.DPManagement
             Context.SaveChanges();
         }
 
-        public PagedList<StudentData> GetStudentsByDiplomProjectId(GetPagedListParams parms)
+        public PagedList<StudentData> GetStudentsByDiplomProjectId(int userId, GetPagedListParams parms)
         {
             if (!parms.Filters.ContainsKey("diplomProjectId"))
             {
@@ -479,22 +476,25 @@ namespace Application.Infrastructure.DPManagement
             parms.SortExpression = "Group, Name";
 
             var diplomProjectId = int.Parse(parms.Filters["diplomProjectId"]);
+            AuthorizationHelper.ValidateLecturerAccess(Context, userId);
+            var project = Context.DiplomProjects.Single(x =>
+                x.DiplomProjectId == diplomProjectId && x.LecturerId == userId);
+            var lecturerGroupIds = new UserService().GetUserInfo(userId).LecturerGroupIds;
+            var theme = project.Theme;
 
-            return Context.GetGraduateStudents()
-                .Include(x => x.Group.DiplomProjectGroups.Select(dpg => dpg.DiplomProject))
-                .Where(x => x.Group.DiplomProjectGroups.Any(dpg => dpg.DiplomProjectId == diplomProjectId))
+            return Context.Students
+                .AsNoTracking()
+                .Where(x => lecturerGroupIds.Contains(x.GroupId))
+                .Where(x => x.IsActive == true)
+                .Where(x => x.Confirmed == true || (x.Confirmed == null && x.DeletedOn == null))
                 .Where(x => !x.AssignedDiplomProjects.Any())
-                .Where(x => x.Confirmed == null || x.Confirmed.Value)
                 .Select(s => new StudentData
                 {
                     Id = s.Id,
                     Name = s.LastName + " " + s.FirstName + " " + s.MiddleName,
                     Group = s.Group.Name,
-
-                    DiplomProjectTheme = s.Group.DiplomProjectGroups
-                        .Where(dpg => dpg.DiplomProjectId == diplomProjectId)
-                        .Select(dpg => dpg.DiplomProject.Theme)
-                        .FirstOrDefault()
+                    GroupId = s.GroupId,
+                    DiplomProjectTheme = theme
                 })
                 .ApplyPaging(parms);
         }
@@ -533,7 +533,8 @@ namespace Application.Infrastructure.DPManagement
 
             var isStudent = AuthorizationHelper.IsStudent(Context, userId);
             var isLecturer = AuthorizationHelper.IsLecturer(Context, userId);
-            var isLecturerSecretary = isSecretary;
+            var isLecturerSecretary = isLecturer && isSecretary;
+            var currentStudentId = userId;
 
             secretaryId = isLecturerSecretary ? userId : secretaryId;
 
@@ -557,10 +558,6 @@ namespace Application.Infrastructure.DPManagement
 
             parms.SortExpression = "Name";
 
-            var currentYear = DateTime.Now.Month < 9
-                ? new DateTime(DateTime.Now.Year, 9, 1).Year.ToString()
-                : new DateTime(DateTime.Now.Year + 1, 9, 1).Year.ToString();
-
             IQueryable<Student> query;
 
             if (isLecturerSecretary)
@@ -570,7 +567,6 @@ namespace Application.Infrastructure.DPManagement
                     .Where(x => x.IsActive == true)
                     .Where(x => x.Confirmed == true || (x.Confirmed == null && x.DeletedOn == null))
                     .Where(x => x.Group.SecretaryId == secretaryId)
-                    .Where(x => x.Group.GraduationYear == currentYear)
                     .Where(x => groupId == 0 || x.GroupId == groupId)
                     .Where(x => string.IsNullOrEmpty(searchString) ||
                         x.LastName.Contains(searchString) ||
@@ -578,11 +574,26 @@ namespace Application.Infrastructure.DPManagement
             }
             else
             {
-                query = Context.GetGraduateStudents()
+                // Use the same group scope as DiplomUser, without an academic-year filter.
+                var currentYear = DateTime.Now.Year.ToString();
+                var lecturerGroupIds = Context.DiplomProjectGroups
+                    .Where(dpg => dpg.DiplomProject.LecturerId == userId
+                        && dpg.Group.GraduationYear == currentYear)
+                    .Select(dpg => dpg.GroupId);
+                var studentGroupIds = Context.Students.Where(x => x.Id == currentStudentId).Select(x => x.GroupId);
+
+                query = Context.Students
+                    .AsNoTracking()
+                    .Where(x => x.IsActive == true)
+                    .Where(x => x.Confirmed == true || (x.Confirmed == null && x.DeletedOn == null))
+                    .Where(x => isStudent ? studentGroupIds.Contains(x.GroupId) : lecturerGroupIds.Contains(x.GroupId))
                     .Where(x => (isStudent && getBySecretaryForStudent) || x.AssignedDiplomProjects.Any(asd => asd.DiplomProject.LecturerId == userId))
                     .Where(x => secretaryId == 0 || x.Group.SecretaryId == secretaryId)
                     .Where(x => lecturerId == 0 || x.AssignedDiplomProjects.Any(asd => asd.DiplomProject.LecturerId == lecturerId))
-                    .Where(x => groupId == 0 || x.GroupId == groupId);
+                    .Where(x => groupId == 0 || x.GroupId == groupId)
+                    .Where(x => string.IsNullOrEmpty(searchString) ||
+                        x.LastName.Contains(searchString) ||
+                        x.AssignedDiplomProjects.Any(adp => adp.DiplomProject.Theme.Contains(searchString)));
             }
 
             return (from s in query

@@ -1,4 +1,4 @@
-import { Component, Input, OnInit } from '@angular/core'
+import { Component, Input, OnChanges } from '@angular/core'
 import { Sort } from '@angular/material'
 import { ProjectsComponent } from '../projects.component'
 import { CourseUser } from '../../../models/course-user.model'
@@ -9,7 +9,7 @@ import { Project } from '../../../models/project.model'
   templateUrl: './projects-list.component.html',
   styleUrls: ['./projects-list.component.less'],
 })
-export class ProjectsListComponent implements OnInit {
+export class ProjectsListComponent implements OnChanges {
   @Input() projects: Project[]
   @Input() courseUser: CourseUser
 
@@ -17,7 +17,7 @@ export class ProjectsListComponent implements OnInit {
 
   constructor(private projectsComponent: ProjectsComponent) {}
 
-  ngOnInit(): void {
+  ngOnChanges(): void {
     if (this.projects) {
       this._isUserHaveSubjectCourseProject = this.projects.some(
         (project: Project) => project.StudentId === +this.courseUser.UserId

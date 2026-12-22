@@ -32,7 +32,7 @@ namespace Application.Infrastructure.DPManagement
 
         void DeleteAssignment(int userId, int id);
 
-        PagedList<StudentData> GetStudentsByDiplomProjectId(GetPagedListParams parms);
+        PagedList<StudentData> GetStudentsByDiplomProjectId(int userId, GetPagedListParams parms);
 
         PagedList<StudentData> GetGraduateStudentsForUser(int userId, GetPagedListParams parms, bool getBySecretaryForStudent = true);
 

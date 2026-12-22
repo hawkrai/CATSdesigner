@@ -1,12 +1,14 @@
+import { takeUntil } from 'rxjs/operators'
 import {
   Component,
   Input,
   OnChanges,
   OnInit,
+  OnDestroy,
   SimpleChanges,
 } from '@angular/core'
 import { PercentageResultsService } from '../../services/percentage-results.service'
-import { Subscription } from 'rxjs'
+import { interval, Subject, Subscription } from 'rxjs'
 import { StudentPercentageResults } from '../../models/student-percentage-results.model'
 import { PercentageGraph } from '../../models/percentage-graph.model'
 import { PercentageResult } from '../../models/percentage-result.model'
@@ -27,8 +29,16 @@ import { GroupService } from 'src/app/services/group.service'
   templateUrl: './percentage-results.component.html',
   styleUrls: ['./percentage-results.component.less'],
 })
-export class PercentageResultsComponent implements OnInit, OnChanges {
+export class PercentageResultsComponent implements OnInit, OnChanges, OnDestroy {
   @Input() diplomUser: DiplomUser
+
+  private readonly POLLING_INTERVAL = 5000
+  private dialogOpen = false
+  private pauseUntil = 0
+  private pollingSubscription: Subscription
+  private readonly destroy$ = new Subject<void>()
+  private destroyed = false
+
 
   private COUNT = 1000
   private PAGE = 1
@@ -71,7 +81,24 @@ export class PercentageResultsComponent implements OnInit, OnChanges {
     public translatePipe: TranslatePipe
   ) {}
 
+  private startPolling() {
+    if (this.pollingSubscription) return
+    this.pollingSubscription = interval(this.POLLING_INTERVAL)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        if (this.dialogOpen || this.dialog.openDialogs.length > 0 || Date.now() < this.pauseUntil) return
+        this.retrievePercentageResults(true)
+      })
+  }
+
+  ngOnDestroy() {
+    this.destroyed = true
+    this.destroy$.next()
+    this.destroy$.complete()
+  }
+
   ngOnInit() {
+    this.startPolling()
     const toggleValue: string = localStorage.getItem('toggle')
     if (toggleValue && this.diplomUser.IsLecturer) {
       this.isLecturer =
@@ -115,8 +142,8 @@ export class PercentageResultsComponent implements OnInit, OnChanges {
   }
 }
 
-  retrievePercentageResults() {
-  this.percentageResults = null
+  retrievePercentageResults(silent = false) {
+  if (!silent) this.percentageResults = null
 
   let isSecretaryFilter: boolean
   if (this.diplomUser.IsStudent) {
@@ -143,8 +170,14 @@ export class PercentageResultsComponent implements OnInit, OnChanges {
         ']=' +
         this.direction
     )
-    .subscribe((res) => {
+    .pipe(takeUntil(this.destroy$)).subscribe((res) => {
+        if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
       this.studentItems = res.Students.Items
+      const visibleGraphs = this.isLecturer
+        ? res.PercentageGraphs
+        : res.PercentageGraphs.filter((graph) =>
+            graph.SelectedGroupsIds && graph.SelectedGroupsIds.length > 0
+          )
 
       if (this.diplomUser.IsStudent) {
         const currentStudent = res.Students.Items.find(
@@ -154,14 +187,14 @@ export class PercentageResultsComponent implements OnInit, OnChanges {
           const students = res.Students.Items.filter(
             (x) => x.Group == currentStudent.Group
           )
-          this.percentageResults = this.assignResults(students, res.PercentageGraphs)
+          this.percentageResults = this.assignResults(students, visibleGraphs)
         } else {
           this.percentageResults = []
         }
       } else {
         this.percentageResults = this.assignResults(
           res.Students.Items,
-          res.PercentageGraphs
+          visibleGraphs
         )
       }
 
@@ -187,9 +220,7 @@ export class PercentageResultsComponent implements OnInit, OnChanges {
           this.percentageGraphs = res.PercentageGraphs
         }
       } else {
-        this.percentageGraphs = res.PercentageGraphs.filter((graph) =>
-          graph.SelectedGroupsIds && graph.SelectedGroupsIds.length > 0
-        )
+        this.percentageGraphs = visibleGraphs
       }
 
       if (
@@ -347,7 +378,9 @@ applySort(students: StudentPercentageResults[]): StudentPercentageResults[] {
       },
     })
 
-    dialogRef.afterClosed().subscribe((result) => {
+    dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (
         result != null &&
         result.mark != null &&
@@ -362,8 +395,8 @@ applySort(students: StudentPercentageResults[]): StudentPercentageResults[] {
               result.comment,
               result.showForStudent
             )
-            .subscribe(() => {
-              this.ngOnInit()
+            .pipe(takeUntil(this.destroy$)).subscribe(() => {
+              this.retrievePercentageResults()
               this.addFlashMessage(
                 this.translatePipe.transform(
                   'text.diplomProject.percentagesAlert',
@@ -381,8 +414,8 @@ applySort(students: StudentPercentageResults[]): StudentPercentageResults[] {
               result.comment,
               result.showForStudent
             )
-            .subscribe(() => {
-              this.ngOnInit()
+            .pipe(takeUntil(this.destroy$)).subscribe(() => {
+              this.retrievePercentageResults()
               this.addFlashMessage(
                 this.translatePipe.transform(
                   'text.diplomProject.percentagesEditAlert',
@@ -419,7 +452,9 @@ applySort(students: StudentPercentageResults[]): StudentPercentageResults[] {
       },
     })
 
-    dialogRef.afterClosed().subscribe((result) => {
+    dialogRef.afterClosed().pipe(takeUntil(this.destroy$)).subscribe((result) => {
+      this.dialogOpen = false
+      this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (result != null && result.mark != null && result.mark !== '') {
         const date = new Date(result.date)
         date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
@@ -440,8 +475,8 @@ applySort(students: StudentPercentageResults[]): StudentPercentageResults[] {
             dateString,
             result.showForStudent
           )
-          .subscribe(() => {
-            this.ngOnInit()
+          .pipe(takeUntil(this.destroy$)).subscribe(() => {
+            this.retrievePercentageResults()
             this.addFlashMessage(
               this.translatePipe.transform(
                 'text.diplomProject.estimationAlert',

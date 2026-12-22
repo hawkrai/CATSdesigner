@@ -4,13 +4,46 @@
   .mdc-data-table {
     width: 100%;
 
+    &__table {
+      width: 100%;
+      table-layout: fixed;
+      min-width: 700px;
+    }
+
+    &__cell,
+    &__header-cell {
+      padding: 10px 12px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    &__cell:last-child,
+    &__header-cell:last-child {
+      text-align: left;
+      padding-left: 4px;
+      padding-right: 4px;
+    }
+
+    .mat-icon-button {
+      width: 32px;
+    }
+
+    .project-actions {
+      display: flex;
+      justify-content: flex-start;
+      align-items: center;
+
+      .mat-icon-button {
+        flex: 0 0 32px;
+      }
+    }
+
     &__header-cell {
       font-weight: 600;
     }
 
     &__wrap {
       white-space: normal;
-      min-width: 450px;
     }
   }
 }
