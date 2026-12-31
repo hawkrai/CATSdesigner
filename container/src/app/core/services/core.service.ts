@@ -22,6 +22,7 @@ export class CoreService {
 
   private subjectIdSub = new rxjs.Subject<number>()
   private updateSubjectSub = new rxjs.Subject<void>()
+  private locationSub = new rxjs.Subject<string>()
 
   constructor(
     private http: HttpClient,
@@ -39,6 +40,10 @@ export class CoreService {
 
   public onUpdateSubjects(): rxjs.Observable<void> {
     return this.updateSubjectSub.asObservable()
+  }
+
+  public onLocationChange(): rxjs.Observable<string> {
+    return this.locationSub.asObservable()
   }
 
   public sendMessage(message: Message): void {
@@ -73,6 +78,7 @@ export class CoreService {
 
     if (message.channel === MessageChannel.Location) {
       this.location.go(message.value)
+      this.locationSub.next(message.value)
     }
 
     if (message.channel === MessageChannel.SubjectId) {

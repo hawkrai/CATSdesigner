@@ -4,6 +4,8 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material'
 interface DialogData {
   label: string
   message: string
+  projectTheme?: string
+  alert?: string
   actionName: string
   color: string
 }

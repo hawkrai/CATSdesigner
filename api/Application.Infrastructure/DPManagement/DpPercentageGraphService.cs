@@ -84,86 +84,40 @@ namespace Application.Infrastructure.DPManagement
                 .Single(x => x.Id == userId);
 
             var isLecturer = user.Lecturer != null;
-            var isStudent = user.Student != null;
             var isSecretary = isLecturer && user.Lecturer.IsSecretary;
 
-            var isThesisLecturer = isLecturer && Context.DiplomProjectGroups
-                .Any(dpg => dpg.DiplomProject.LecturerId == userId);
-
-            if (isSecretary && isThesisLecturer)
+            
+            var secretaryMode = isSecretary;
+            if (parms.Filters.ContainsKey("isSecretary"))
             {
-                var lecturerItems = GetPercentageGraphDataForLecturerQuery(userId, groupId).ToList();
-                var ownItems = Context.DiplomPercentagesGraphs
-                    .AsNoTracking()
-                    .Include(x => x.DiplomPercentagesGraphToGroups)
-                    .Where(x => x.LecturerId == userId)
-                    .Select(ToPercentageData)
-                    .ToList();
-
-                var merged = lecturerItems
-                    .Union(ownItems, new PercentageGraphDataComparer())
-                    .OrderBy(x => x.Date)
-                    .ToList();
-
-                return new PagedList<PercentageGraphData>
-                {
-                    Items = merged,
-                    Total = merged.Count
-                };
+                secretaryMode = isSecretary && bool.Parse(parms.Filters["isSecretary"]);
             }
 
-            if (isSecretary)
+            parms.SortExpression = "Date";
+            if (secretaryMode)
             {
                 return Context.DiplomPercentagesGraphs
                     .AsNoTracking()
-                    .Include(x => x.DiplomPercentagesGraphToGroups)
                     .Where(x => x.LecturerId == userId)
                     .Select(ToPercentageData)
                     .ApplyPaging(parms);
             }
 
-            if (isThesisLecturer)
-            {
-                parms.SortExpression = "Date";
-                return GetPercentageGraphDataForLecturerQuery(userId, groupId).ApplyPaging(parms);
-            }
-
             if (isLecturer)
             {
-                parms.SortExpression = "Date";
                 return GetPercentageGraphDataForLecturerQuery(userId, groupId).ApplyPaging(parms);
             }
 
             var studentGroupId = user.Student.GroupId;
-
-            var studentGraphIds = Context.DiplomPercentagesResults
-                .Where(x => x.StudentId == userId)
-                .Select(x => x.DiplomPercentagesGraphId)
-                .Distinct()
-                .ToList();
-
-            return Context.DiplomPercentagesGraphs
-                .AsNoTracking()
-                .Include(x => x.DiplomPercentagesGraphToGroups)
-                .Where(x =>
-                    x.DiplomPercentagesGraphToGroups.Any(g => g.GroupId == studentGroupId)
-                    || studentGraphIds.Contains(x.Id))
-                .Select(ToPercentageData)
-                .ApplyPaging(parms);
+            return GetPercentageGraphDataForGroupQuery(studentGroupId).ApplyPaging(parms);
         }
 
-        public class PercentageGraphDataComparer : IEqualityComparer<PercentageGraphData>
+        private IQueryable<PercentageGraphData> GetPercentageGraphDataForGroupQuery(int groupId)
         {
-            public bool Equals(PercentageGraphData x, PercentageGraphData y)
-            {
-                if (x == null || y == null) return false;
-                return x.Id == y.Id;
-            }
-
-            public int GetHashCode(PercentageGraphData obj)
-            {
-                return obj.Id.GetHashCode();
-            }
+            return Context.DiplomPercentagesGraphs
+                .AsNoTracking()
+                .Select(ToPercentageData)
+                .Where(x => x.SelectedGroupsIds.Contains(groupId));
         }
 
         public PagedList<PercentageGraphData> GetPercentageGraphsForLecturer(int lecturerId, GetPagedListParams parms, int secretaryId)
@@ -176,12 +130,6 @@ namespace Application.Infrastructure.DPManagement
 
         public List<PercentageGraphData> GetPercentageGraphsForLecturerAll(int userId, GetPagedListParams parms)
         {
-            var secretaryId = 0;
-            if (parms.Filters.ContainsKey("secretaryId"))
-            {
-                int.TryParse(parms.Filters["secretaryId"], out secretaryId);
-            }
-
             var isSecretary = false;
             if (parms.Filters.ContainsKey("isSecretary"))
             {
@@ -199,24 +147,7 @@ namespace Application.Infrastructure.DPManagement
                     .Select(x => x.Student.GroupId)
                     .Single();
 
-                secretaryId = Context.Users
-                    .Where(x => x.Id == userId)
-                    .Select(x => x.Student.Group.SecretaryId)
-                    .Single() ?? 0;
-
-                var studentGraphIds = Context.DiplomPercentagesResults
-                    .Where(x => x.StudentId == userId)
-                    .Select(x => x.DiplomPercentagesGraphId)
-                    .Distinct()
-                    .ToList();
-
-                return Context.DiplomPercentagesGraphs
-                    .AsNoTracking()
-                    .Include(x => x.DiplomPercentagesGraphToGroups)
-                    .Where(x =>
-                        x.DiplomPercentagesGraphToGroups.Any(g => g.GroupId == studentGroupId)
-                        || studentGraphIds.Contains(x.Id))
-                    .Select(ToPercentageData)
+                return GetPercentageGraphDataForGroupQuery(studentGroupId)
                     .OrderBy(x => x.Date)
                     .ToList();
             }
@@ -317,22 +248,11 @@ namespace Application.Infrastructure.DPManagement
             if (!lecturerGroupIds.Any())
                 return Enumerable.Empty<PercentageGraphData>().AsQueryable();
 
-            var secretaryIds = Context.Groups
-                .Where(g => lecturerGroupIds.Contains(g.Id) && g.SecretaryId != null)
-                .Select(g => g.SecretaryId.Value)
-                .Distinct()
-                .ToList();
-
-            if (!secretaryIds.Any())
-                return Enumerable.Empty<PercentageGraphData>().AsQueryable();
-
             return Context.DiplomPercentagesGraphs
-                .Where(x => secretaryIds.Contains(x.LecturerId)
-                    && x.DiplomPercentagesGraphToGroups
-                        .Any(g => lecturerGroupIds.Contains(g.GroupId)
-                            && (groupId == 0 || g.GroupId == groupId)))
-                .Distinct()
-                .Select(ToPercentageData);
+                .AsNoTracking()
+                .Select(ToPercentageData)
+                .Where(x => x.SelectedGroupsIds.Any(id => lecturerGroupIds.Contains(id)
+                    && (groupId == 0 || id == groupId)));
         }
 
         public PercentageGraphData GetPercentageGraph(int id)
@@ -495,7 +415,11 @@ namespace Application.Infrastructure.DPManagement
                 Date = x.Date,
                 Name = x.Name,
                 Percentage = x.Percentage,
+            
                 SelectedGroupsIds = x.DiplomPercentagesGraphToGroups.Select(dpg => dpg.GroupId)
+                    .Union(x.Lecturer.SecretaryGroups
+                        .Where(g => !x.DiplomPercentagesGraphToGroups.Any())
+                        .Select(g => g.Id))
             };
 
         private static readonly Expression<Func<DiplomPercentagesGraph, PercentageGraphData>> ToPercentageDataPlain =

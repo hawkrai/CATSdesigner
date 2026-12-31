@@ -22,7 +22,7 @@ import { EditPercentageDialogComponent } from './edit-percentage-dialog/edit-per
 import { TranslatePipe } from 'educats-translate'
 import { CoreGroup } from 'src/app/models/core-group.model'
 import { ToastrService } from 'ngx-toastr'
-import { GroupService } from 'src/app/services/group.service'
+import { isLecturerMode } from '../../models/diplom-role'
 
 @Component({
   selector: 'app-percentage-results',
@@ -46,7 +46,7 @@ export class PercentageResultsComponent implements OnInit, OnChanges, OnDestroy 
   private percentageResults: StudentPercentageResults[]
   public filteredPercentageResults: StudentPercentageResults[]
   public percentageGraphs: PercentageGraph[]
-  public groups: String[]
+  public groups: string[]
   public themes = [
     {
       name: this.translatePipe.transform(
@@ -66,18 +66,17 @@ export class PercentageResultsComponent implements OnInit, OnChanges, OnDestroy 
   public theme = undefined
 
   private percentageResultsSubscription: Subscription
-  private studentItems: any[] = []
+  private studentItems: StudentPercentageResults[] = []
   public searchString = ''
   private sorting = 'Id'
   private direction = 'asc'
-  public selectedGroup: String
+  public selectedGroup: string
   public isLecturer = false
 
   constructor(
     private percentageResultsService: PercentageResultsService,
     public dialog: MatDialog,
     private toastr: ToastrService,
-    private groupService: GroupService,
     public translatePipe: TranslatePipe
   ) {}
 
@@ -99,13 +98,7 @@ export class PercentageResultsComponent implements OnInit, OnChanges, OnDestroy 
 
   ngOnInit() {
     this.startPolling()
-    const toggleValue: string = localStorage.getItem('toggle')
-    if (toggleValue && this.diplomUser.IsLecturer) {
-      this.isLecturer =
-        localStorage.getItem('toggle') === 'false' ? false : true
-    } else {
-      this.isLecturer = this.diplomUser.IsLecturer
-    }
+    this.isLecturer = isLecturerMode(this.diplomUser)
     this.theme = this.isLecturer ? this.themes[0] : this.themes[1]
     this.retrievePercentageResults()
   }
@@ -119,6 +112,7 @@ export class PercentageResultsComponent implements OnInit, OnChanges, OnDestroy 
   lecturerStatusChange(event) {
     this.isLecturer = event.value.value
     this.selectedGroup = undefined
+    this.theme = this.isLecturer ? this.themes[0] : this.themes[1]
     localStorage.setItem('toggle', event.value.value)
     this.retrievePercentageResults()
   }
@@ -143,6 +137,10 @@ export class PercentageResultsComponent implements OnInit, OnChanges, OnDestroy 
 }
 
   retrievePercentageResults(silent = false) {
+  if (silent && this.percentageResultsSubscription && !this.percentageResultsSubscription.closed) return
+  if (this.percentageResultsSubscription) {
+    this.percentageResultsSubscription.unsubscribe()
+  }
   if (!silent) this.percentageResults = null
 
   let isSecretaryFilter: boolean
@@ -173,72 +171,8 @@ export class PercentageResultsComponent implements OnInit, OnChanges, OnDestroy 
     .pipe(takeUntil(this.destroy$)).subscribe((res) => {
         if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
       this.studentItems = res.Students.Items
-      const visibleGraphs = this.isLecturer
-        ? res.PercentageGraphs
-        : res.PercentageGraphs.filter((graph) =>
-            graph.SelectedGroupsIds && graph.SelectedGroupsIds.length > 0
-          )
+      this.updateGroupResults(res.PercentageGraphs)
 
-      if (this.diplomUser.IsStudent) {
-        const currentStudent = res.Students.Items.find(
-          (x) => x.Id == this.diplomUser.UserId
-        )
-        if (currentStudent) {
-          const students = res.Students.Items.filter(
-            (x) => x.Group == currentStudent.Group
-          )
-          this.percentageResults = this.assignResults(students, visibleGraphs)
-        } else {
-          this.percentageResults = []
-        }
-      } else {
-        this.percentageResults = this.assignResults(
-          res.Students.Items,
-          visibleGraphs
-        )
-      }
-
-      if (this.isLecturer) {
-        const currentSelectedGroup = (this.selectedGroup && this.groups && this.groups.includes(this.selectedGroup))
-          ? this.selectedGroup
-          : (this.groups && this.groups.length > 0 ? this.groups[0] : null)
-
-        const groupStudent = res.Students.Items.find(
-          (s) => s.Group === currentSelectedGroup
-        )
-        const groupId = groupStudent ? groupStudent.GroupId : null
-
-        if (groupId) {
-          this.percentageGraphs = res.PercentageGraphs.filter((graph) =>
-            graph.SelectedGroupsIds && graph.SelectedGroupsIds.includes(groupId)
-          )
-          this.percentageResults = this.assignResults(
-            res.Students.Items,
-            this.percentageGraphs
-          )
-        } else {
-          this.percentageGraphs = res.PercentageGraphs
-        }
-      } else {
-        this.percentageGraphs = visibleGraphs
-      }
-
-      if (
-        (this.isLecturer || (this.diplomUser.IsSecretary && !this.isLecturer)) &&
-        this.groups &&
-        this.groups.length > 0
-      ) {
-        if (!this.selectedGroup || !this.groups.includes(this.selectedGroup)) {
-          this.selectedGroup = this.groups[0]
-        }
-        this.filteredPercentageResults = this.applySort(
-          this.percentageResults.filter((x) => x.Group === this.selectedGroup)
-        )
-      } else {
-        this.filteredPercentageResults = this.applySort(
-          this.percentageResults ? [...this.percentageResults] : []
-        )
-      }
     })
 }
 
@@ -289,18 +223,31 @@ applySort(students: StudentPercentageResults[]): StudentPercentageResults[] {
     this.sorting = 'Id'
     this.direction = 'asc'
 
-    if (this.isLecturer) {
-      this.retrievePercentageResults()
-      return
-    }
-
-    if (this.percentageResults) {
-      this.filteredPercentageResults = this.applySort(
-        [...this.percentageResults.filter((x) => x.Group === this.selectedGroup)]
-      )
-    }
+    this.updateGroupResults(this.allPercentageGraphs)
   }
 }
+
+  private allPercentageGraphs: PercentageGraph[] = []
+
+  private updateGroupResults(graphs: PercentageGraph[]) {
+    this.allPercentageGraphs = graphs
+    this.groups = this.studentItems.map((student) => student.Group)
+      .filter((name, index, names) => names.indexOf(name) === index)
+      .sort((a, b) => a.localeCompare(b))
+    if (!this.selectedGroup || !this.groups.includes(this.selectedGroup)) {
+      this.selectedGroup = this.groups[0]
+    }
+    const groupStudent = this.studentItems.find((student) => student.Group === this.selectedGroup)
+    const groupId = this.diplomUser.IsStudent
+      ? this.diplomUser.StudentGroupId
+      : groupStudent ? groupStudent.GroupId : null
+    this.percentageGraphs = graphs.filter((graph) =>
+      (graph.SelectedGroupsIds || []).includes(groupId)
+    )
+    const students = this.studentItems.filter((student) => student.GroupId === groupId)
+    this.percentageResults = this.assignResults(students, this.percentageGraphs)
+    this.filteredPercentageResults = this.applySort([...this.percentageResults])
+  }
 
   updateStats() {
     if (this.percentageResultsSubscription) {
@@ -317,21 +264,15 @@ applySort(students: StudentPercentageResults[]): StudentPercentageResults[] {
     studentPercentageResults: StudentPercentageResults[],
     percentageGraphs: PercentageGraph[]
   ): StudentPercentageResults[] {
-    this.groups = studentPercentageResults
-      .map((a) => a.Group)
-      .filter((v, i, a) => a.indexOf(v) === i)
-      .sort((a, b) => (a < b ? -1 : 1))
-    for (const student of studentPercentageResults) {
+    return studentPercentageResults.map((item) => {
+      const student = { ...item }
       const results: PercentageResult[] = []
       for (const percentageGraph of percentageGraphs) {
         const result = student.PercentageResults.find(
           (pr) => pr.PercentageGraphId === percentageGraph.Id
         )
         if (result != null) {
-          if (result.Mark == null) {
-            result.Mark = ''
-          }
-          results.push(result)
+          results.push({ ...result, Mark: result.Mark == null ? '' : result.Mark })
         } else {
           // @ts-ignore
           const pr: PercentageResult = {
@@ -346,8 +287,8 @@ applySort(students: StudentPercentageResults[]): StudentPercentageResults[] {
       if (student.Mark == null) {
         student.Mark = ''
       }
-    }
-    return studentPercentageResults
+      return student
+    })
   }
 
   setResult(pr: PercentageResult, student: StudentPercentageResults) {

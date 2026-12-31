@@ -4,4 +4,5 @@ export class PercentageGraph {
   Percentage: number
   Date: string
   SubjectId: string
+  SelectedGroupsIds: number[]
 }

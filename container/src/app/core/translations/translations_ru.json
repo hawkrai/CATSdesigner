@@ -505,6 +505,7 @@
   "text.diplomProject.chooseTheme": "Выбор темы дипломного проекта",
   "text.diplomProject.choose": "Выбрать",
   "text.diplomProject.check": "Вы действительно хотите выбрать данную тему дипломного проекта?",
+  "text.diplomProject.selection.alert": "После выбора темы ожидайте подтверждения руководителя дипломного проекта. Затем появится возможность скачать лист задания. Если выбранная тема будет отклонена руководителем дипломного проекта, она вновь станет доступной всем студентам.",
   "text.diplomProject.response": "Тема успешно выбрана",
   "text.diplomProject.responseSave": "Тема успешно сохранена",
   "text.diplomProject.responseError": "Такая тема уже существует",

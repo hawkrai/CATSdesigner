@@ -3,6 +3,7 @@ import { Component, Input, OnInit, OnDestroy } from '@angular/core'
 import { forkJoin, interval, Subject, Subscription } from 'rxjs'
 import { DiplomUserService } from '../../services/diplom-user.service'
 import { DiplomUser } from '../../models/diplom-user.model'
+import { isLecturerMode } from '../../models/diplom-role'
 import {
   MatDialog,
   MatOptionSelectionChange,
@@ -99,22 +100,7 @@ export class ProjectsComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.startPolling()
-    if (
-      this.diplomUser.IsSecretary &&
-      !this.diplomUser.IsLecturerHasGraduateStudents
-    ) {
-      this.isLecturer = false
-      localStorage.setItem('toggle', 'false')
-    } else {
-      const toggleValue: string = localStorage.getItem('toggle')
-      if (toggleValue !== null && this.diplomUser.IsLecturer) {
-        this.isLecturer = toggleValue === 'true'
-      } else {
-        this.isLecturer = this.diplomUser.IsSecretary
-          ? false
-          : this.diplomUser.IsLecturer
-      }
-    }
+    this.isLecturer = isLecturerMode(this.diplomUser)
     this.groupService
       .getGroupsByUser(this.diplomUser.UserId)
       .pipe(takeUntil(this.destroy$)).subscribe((res) => {
@@ -128,6 +114,7 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     const value = event.value.value
 
     this.isLecturer = value
+    this.theme = this.isLecturer ? this.themes[0] : this.themes[1]
 
     localStorage.setItem('toggle', value)
 
@@ -139,6 +126,7 @@ export class ProjectsComponent implements OnInit, OnDestroy {
   }
 
   retrieveProjects(silent = false) {
+    const lecturerMode = this.isLecturer
     const url =
       'count=' +
       this.COUNT +
@@ -159,20 +147,20 @@ export class ProjectsComponent implements OnInit, OnDestroy {
       this.diplomUserService.getUser(),
     ])
       .pipe(takeUntil(this.destroy$)).subscribe((res) => {
-        if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
+        if (this.destroyed || lecturerMode !== this.isLecturer || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
         this.diplomUser.HasAssignedDiplomProject = res[1].HasAssignedDiplomProject
         this.diplomUser.HasChosenDiplomProject = res[1].HasChosenDiplomProject
         this.projects = res[0].Items
         this.projectGroups = this.projects
           .map((a) => a.Group)
           .filter((v, i, a) => a.indexOf(v) === i)
-        if (this.selectedGroup) {
-          this.filteredProjects = this.projects.filter(
-            (x) => x.Group == this.selectedGroup
-          )
-        } else {
-          this.filteredProjects = this.projects
+        if (!this.isLecturer && this.diplomUser.IsSecretary &&
+            (!this.selectedGroup || !this.projectGroups.includes(this.selectedGroup))) {
+          this.selectedGroup = this.projectGroups[0] as string
         }
+        this.filteredProjects = this.selectedGroup
+          ? this.projects.filter((project) => project.Group === this.selectedGroup)
+          : this.projects
       })
   }
 
@@ -208,21 +196,28 @@ export class ProjectsComponent implements OnInit, OnDestroy {
     this.retrieveProjects()
   }
 
-  chooseDiplomProject(projectId: string) {
+  chooseDiplomProject(project: Project) {
     const dialogRef = this.dialog.open(ConfirmDialogComponent, {
       autoFocus: false,
       width: '600px',
       data: {
         label: this.translatePipe.transform(
-          'text.editor.edit.chooseTheme',
+          'text.diplomProject.chooseTheme',
           'Выбор темы дипломного проекта'
         ),
         message: this.translatePipe.transform(
-          'text.editor.edit.check',
+          'text.diplomProject.check',
           'Вы действительно хотите выбрать данную тему дипломного проекта?'
         ),
+        projectTheme: project.Theme,
+        alert: this.translatePipe.transform(
+          'text.diplomProject.selection.alert',
+          'После выбора темы ожидайте подтверждения руководителя дипломного проекта. ' +
+            'Затем появится возможность скачать лист задания. Если выбранная тема будет отклонена ' +
+            'руководителем дипломного проекта, она вновь станет доступной всем студентам.'
+        ),
         actionName: this.translatePipe.transform(
-          'text.editor.edit.choose',
+          'text.diplomProject.choose',
           'Выбрать'
         ),
         color: 'primary',
@@ -233,7 +228,7 @@ export class ProjectsComponent implements OnInit, OnDestroy {
       this.dialogOpen = false
       this.pauseUntil = Date.now() + this.POLLING_INTERVAL
       if (result != null && result) {
-        this.projectsService.chooseProject(projectId).pipe(takeUntil(this.destroy$)).subscribe(() => {
+        this.projectsService.chooseProject(project.Id).pipe(takeUntil(this.destroy$)).subscribe(() => {
           this.appComponent.ngOnInit()
           this.addFlashMessageSuccess(
             this.translatePipe.transform(

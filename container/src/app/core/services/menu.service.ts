@@ -150,8 +150,9 @@ export class MenuService {
   }
 
   getModuleTypeByItem(item: string): ModuleType {
+    const section = item ? item.split(/[/?#;]/)[0] : null
     return Array.from(this.subjectsInfo.keys()).find(
-      (k) => item && item.startsWith(this.subjectsInfo.get(k).item)
+      (k) => !!section && this.subjectsInfo.get(k).item === section
     )
   }
 
@@ -160,9 +161,8 @@ export class MenuService {
   }
 
   getModuleFromItem(item: string): string {
-    return Array.from(this.subjectsInfo.values()).find(
-      (c) => item && item.startsWith(c.item)
-    ).module
+    const type = this.getModuleTypeByItem(item)
+    return type !== undefined ? this.subjectsInfo.get(type).module : undefined
   }
 
   public toogleSidenav(): void {
