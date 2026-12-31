@@ -9,4 +9,5 @@ export class DiplomUser {
   StudentGroupId: number
   SelectedGroupIds: number[]
   LecturerGroupIds: number[]
+  LecturerGroups: { Id: number; Name: string }[]
 }

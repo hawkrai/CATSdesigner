@@ -1,12 +1,10 @@
 <div class="percentages-component" *ngIf="percentages; else load">
   <div class="percentages-component__header">
-    <button
-      mat-raised-button
-      class="actions"
-      color="primary"
-      *ngIf="diplomUser.IsSecretary && !isLecturer"
-      (click)="addStage()"
-    >
+    <button mat-raised-button
+            class="actions"
+            color="primary"
+            *ngIf="diplomUser.IsSecretary && !isLecturer"
+            (click)="addStage()">
       {{ 'text.diplomProject.addStage' | translate: 'Добавить этап' }}
     </button>
 
@@ -14,6 +12,7 @@
       class="percentages-component__group-select"
       *ngIf="isLecturer && groups.length > 0"
     >
+      <mat-label>{{ 'text.diplomProject.group' | translate: 'Группа' }}</mat-label>
       <mat-select
         [(ngModel)]="selectedGroup"
         [compareWith]="compareGroups"

@@ -1,4 +1,4 @@
-import { take, tap } from 'rxjs/operators'
+import { takeUntil } from 'rxjs/operators'
 import { MenuService } from './../../../../core/services/menu.service'
 import { Module, ModuleType } from './../../../../core/models/module.model'
 import { switchMap, map } from 'rxjs/operators'
@@ -13,14 +13,13 @@ import {
 } from '@angular/core'
 import { Location } from '@angular/common'
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser'
-import { Router, ActivatedRoute, Params } from '@angular/router'
+import { Router, ActivatedRoute, Params, PRIMARY_OUTLET } from '@angular/router'
 import { CoreService } from './../../../../core/services/core.service'
 import { AuthenticationService } from './../../../../core/services/auth.service'
 import { Message } from './../../../../core/models/message'
-import { combineLatest, Observable } from 'rxjs'
+import { Observable, Subject } from 'rxjs'
 import { MediaMatcher } from '@angular/cdk/layout'
 import { MatSidenav } from '@angular/material/sidenav'
-import { typeofExpr } from '@angular/compiler/src/output/output_ast'
 
 @Component({
   selector: 'app-subject',
@@ -33,6 +32,7 @@ export class SubjectComponent implements OnInit, OnDestroy, AfterViewInit {
   public clickedItem: string
   public isLector: boolean = false
   private originalModule: string
+  private readonly destroy$ = new Subject<void>()
 
   mobileQuery: MediaQueryList
   private _mobileQueryListener: (event: MediaQueryListEvent) => void
@@ -66,7 +66,11 @@ export class SubjectComponent implements OnInit, OnDestroy, AfterViewInit {
   ngOnInit(): void {
     this.isLector = this.autService.currentUserValue.role == 'lector'
 
-    this.activeRouter.fragment.subscribe((fragment: string) => {
+    this.coreService.onLocationChange()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((url) => this.updateActiveItem(url))
+
+    this.activeRouter.fragment.pipe(takeUntil(this.destroy$)).subscribe((fragment: string) => {
       let type = this.menuService.getModuleTypeByItem(fragment)
       const hasType = !!type
       if (!hasType) {
@@ -91,6 +95,23 @@ export class SubjectComponent implements OnInit, OnDestroy, AfterViewInit {
   private navigate(fragment: string) {
     let url = this.router.createUrlTree([], { fragment: fragment }).toString()
     this.location.go(url)
+  }
+
+  private updateActiveItem(url: string): void {
+    const route = this.router.parseUrl(url)
+    const primaryRoute = route.root.children[PRIMARY_OUTLET]
+    const subjectPath = `web/viewer/subject/${this.activeRouter.snapshot.params.id}`
+    if (!primaryRoute || primaryRoute.segments.map((segment) => segment.path).join('/') !== subjectPath) {
+      return
+    }
+
+    const type = this.menuService.getModuleTypeByItem(route.fragment)
+    if (type !== undefined) {
+      const config = this.menuService.getSubjectInfo(type)
+      if (config.module === this.originalModule) {
+        this.clickedItem = config.item
+      }
+    }
   }
 
   private initState(fragment: string): void {
@@ -134,6 +155,8 @@ export class SubjectComponent implements OnInit, OnDestroy, AfterViewInit {
   }
 
   ngOnDestroy(): void {
+    this.destroy$.next()
+    this.destroy$.complete()
     this.mobileQuery.removeEventListener('change', this._mobileQueryListener)
   }
 }

@@ -58,7 +58,12 @@ namespace Application.Infrastructure.DPManagement
                     && gradYear == now.Year,
                 StudentGroupId = user.Student != null ? user.Student.GroupId : 0,
                 SelectedGroupIds = selectedGroupIds,
-                LecturerGroupIds = lecturerGroupIds
+                LecturerGroupIds = lecturerGroupIds,
+                LecturerGroups = Context.Groups
+                    .Where(g => lecturerGroupIds.Contains(g.Id))
+                    .OrderBy(g => g.Name)
+                    .Select(g => new DiplomGroupData { Id = g.Id, Name = g.Name })
+                    .ToList()
             };
         }
 

@@ -2,6 +2,12 @@
 
 namespace Application.Infrastructure.DTO
 {
+    public class DiplomGroupData
+    {
+        public int Id { get; set; }
+        public string Name { get; set; }
+    }
+
     public class UserData
     {
         public int UserId { get; set; }
@@ -20,6 +26,7 @@ namespace Application.Infrastructure.DTO
         public bool IsGraduate { get; set; }
         public IEnumerable<int> SelectedGroupIds { get; set; }
         public List<int> LecturerGroupIds { get; set; }
+        public List<DiplomGroupData> LecturerGroups { get; set; }
         public int StudentGroupId { get; set; }
     }
 }

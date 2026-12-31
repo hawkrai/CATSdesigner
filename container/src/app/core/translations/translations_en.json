@@ -561,6 +561,7 @@
   "text.diplomProject.chooseTheme": "Choosing the topic of the graduation project",
   "text.diplomProject.choose": "Choose",
   "text.diplomProject.check": "Do you really want to choose this topic for your graduation project?",
+  "text.diplomProject.selection.alert": "After choosing a topic, wait for approval from your graduation project supervisor. You will then be able to download the assignment sheet. If the supervisor rejects the chosen topic, it will become available to all students again.",
   "text.diplomProject.response": "Topic selected successfully",
   "text.diplomProject.responseSave": "The topic was saved successfully",
   "text.diplomProject.responseError": "This topic already exists",

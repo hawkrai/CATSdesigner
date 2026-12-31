@@ -9,7 +9,7 @@ import { ConfirmDialogComponent } from '../../shared/confirm-dialog/confirm-dial
 import { AddStageDialogComponent } from './add-stage-dialog/add-stage-dialog.component'
 import { TranslatePipe } from 'educats-translate'
 import { ToastrService } from 'ngx-toastr'
-import { GroupService } from 'src/app/services/group.service'
+import { isLecturerMode } from '../../models/diplom-role'
 
 @Component({
   selector: 'app-percentages',
@@ -57,7 +57,6 @@ export class PercentagesComponent implements OnInit, OnDestroy {
 
   constructor(
     private percentagesService: PercentagesService,
-    private groupService: GroupService,
     public dialog: MatDialog,
     private toastr: ToastrService,
     public translatePipe: TranslatePipe
@@ -81,93 +80,48 @@ export class PercentagesComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.startPolling()
-    const toggleValue: string = localStorage.getItem('toggle')
-    if (
-      toggleValue &&
-      this.diplomUser.IsLecturer &&
-      this.diplomUser.IsSecretary
-    ) {
-      this.isLecturer = toggleValue === 'false' ? false : true
-    } else if (
-      this.diplomUser.IsSecretary &&
-      !this.diplomUser.IsLecturerHasGraduateStudents
-    ) {
-      this.isLecturer = false
-    } else {
-      this.isLecturer = this.diplomUser.IsLecturer
-    }
+    this.isLecturer = isLecturerMode(this.diplomUser)
     this.theme = this.isLecturer ? this.themes[0] : this.themes[1]
-
-    if (
-      this.isLecturer &&
-      this.diplomUser.LecturerGroupIds &&
-      this.diplomUser.LecturerGroupIds.length > 0
-    ) {
-      this.loadGroups()
-    } else {
-      this.retrievePercentages()
-    }
+    this.loadGroups()
   }
 
   loadGroups() {
-    this.groupService
-      .getGroupsByUser(String(this.diplomUser.UserId))
-      .pipe(takeUntil(this.destroy$)).subscribe((res: any) => {
-        const list = res.Groups || []
+    this.groups = (this.diplomUser.LecturerGroups || [])
+      .map((group) => ({ id: group.Id, name: group.Name.trim() }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    this.selectedGroup = this.isLecturer && this.groups.length > 0
+      ? this.groups[0] : null
+    this.selectedGroupId = this.selectedGroup ? this.selectedGroup.id : null
+    this.retrievePercentages()
+  }
 
-        const allGroups: { id: number; name: string }[] = list
-          .filter((g: any) =>
-            this.diplomUser.LecturerGroupIds.includes(g.GroupId)
-          )
-          .map((g: any) => ({ id: g.GroupId, name: g.GroupName.trim() }))
-          .sort((a, b) => (a.name < b.name ? -1 : 1))
+  retrievePercentages(silent = false) {
+    const groupId = this.selectedGroupId
+    const lecturerMode = this.isLecturer
+    const params = {
+      count: this.COUNT,
+      page: this.PAGE,
+      filter: JSON.stringify({
+        isSecretary: !!this.diplomUser.IsSecretary && !lecturerMode,
+        groupId: lecturerMode ? groupId || 0 : 0,
+      }),
+    }
 
-        this.groups = allGroups
-
-        if (this.groups.length > 0 && !this.selectedGroup) {
-          this.selectedGroup = this.groups[0]
-          this.selectedGroupId = this.groups[0].id
-        }
-
-        this.retrievePercentages()
+    this.percentagesService.getPercentages(params)
+      .pipe(takeUntil(this.destroy$)).subscribe((res) => {
+        if (this.destroyed || lecturerMode !== this.isLecturer ||
+            groupId !== this.selectedGroupId ||
+            (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
+        const groupIds = this.diplomUser.IsStudent
+          ? [this.diplomUser.StudentGroupId]
+          : lecturerMode
+            ? (groupId ? [groupId] : [])
+            : this.diplomUser.SelectedGroupIds || []
+        this.percentages = res.Items.filter((item: Percentage) =>
+          (item.SelectedGroupsIds || []).some((id) => groupIds.includes(id))
+        )
       })
   }
-
-retrievePercentages(silent = false) {
-  const params: any = {
-    count: this.COUNT,
-    page: this.PAGE,
-  }
-
-  this.percentagesService.getPercentages(params).pipe(takeUntil(this.destroy$)).subscribe((res) => {
-        if (this.destroyed || (silent && (this.dialogOpen || this.dialog.openDialogs.length > 0))) return
-    if (this.isLecturer) {
-      if (this.selectedGroupId) {
-        this.percentages = res.Items.filter(
-          (item: any) =>
-            item.SelectedGroupsIds &&
-            item.SelectedGroupsIds.includes(this.selectedGroupId)
-        )
-      } else {
-        this.percentages = res.Items
-      }
-    } else if (this.diplomUser.IsStudent) {
-      this.percentages = res.Items.filter(
-        (item: any) =>
-          item.SelectedGroupsIds &&
-          item.SelectedGroupsIds.includes(this.diplomUser.StudentGroupId)
-      )
-    } else {
-      this.percentages = res.Items.filter(
-        (item: any) =>
-          item.SelectedGroupsIds &&
-          item.SelectedGroupsIds.some((gId: number) =>
-            this.diplomUser.SelectedGroupIds.includes(gId)
-          )
-      )
-    }
-  })
-}
 
   onGroupChange(group: { id: number; name: string }) {
     this.selectedGroup = group
@@ -188,15 +142,8 @@ retrievePercentages(silent = false) {
     this.selectedGroupId = null
     this.groups = []
     localStorage.setItem('toggle', event.value.value)
-    if (
-      this.isLecturer &&
-      this.diplomUser.LecturerGroupIds &&
-      this.diplomUser.LecturerGroupIds.length > 0
-    ) {
-      this.loadGroups()
-    } else {
-      this.retrievePercentages()
-    }
+    this.theme = this.isLecturer ? this.themes[0] : this.themes[1]
+    this.loadGroups()
   }
 
   public getDiplomUser() {

@@ -4,7 +4,7 @@
       class="projects-component__group-select"
       *ngIf="diplomUser.IsSecretary && !isLecturer"
     >
-      <mat-select [value]="projectGroups ? projectGroups[0] : ''">
+      <mat-select [value]="selectedGroup">
         <mat-option
           *ngFor="let group of projectGroups"
           (onSelectionChange)="_selectedGroup($event)"

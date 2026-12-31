@@ -9,7 +9,9 @@
   </button>
 </div>
 <div mat-dialog-content>
+  <p *ngIf="data.projectTheme" class="confirm-dialog__theme">{{ data.projectTheme }}</p>
   <p>{{ data.message }}</p>
+  <p *ngIf="data.alert">{{ data.alert }}</p>
 </div>
 <div mat-dialog-actions class="dialog-buttons">
   <button mat-raised-button class="dialog-button" (click)="onCancelClick()">
